@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { format } from 'date-fns';
-import { BellRing, CheckCircle2, Moon, Send, Sparkles } from 'lucide-react-native';
+import { BellRing, CheckCircle2, Cloud, Moon, Send, Sparkles } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
 import { RealmBadge } from '../../src/components/RealmBadge';
@@ -31,6 +31,11 @@ export default function LogbookScreen() {
   const addShippedLog = useAppStore((s) => s.addShippedLog);
   const rescheduleAllReminders = useAppStore((s) => s.rescheduleAllReminders);
   const rollUnfinishedToTomorrow = useAppStore((s) => s.rollUnfinishedToTomorrow);
+  const exportSnapshot = useAppStore((s) => s.exportSnapshot);
+  const importSnapshot = useAppStore((s) => s.importSnapshot);
+
+  const [syncText, setSyncText] = useState('');
+  const [syncOpen, setSyncOpen] = useState(false);
 
   const [quickWin, setQuickWin] = useState('');
   const [realm, setRealm] = useState<RealmId>('venture');
@@ -196,6 +201,63 @@ export default function LogbookScreen() {
                   <Text style={styles.reviewBody}>{reviewText}</Text>
                 </View>
               ) : null}
+            </View>
+
+            {/* Cross-Device Sync & Snapshot */}
+            <View style={styles.reviewCard}>
+              <View style={styles.notifTop}>
+                <View style={styles.notifTitleRow}>
+                  <Cloud size={15} color={REALMS.university.accent} />
+                  <Text style={styles.notifTitle}>Cross-Device Sync</Text>
+                </View>
+                <SpringPressable
+                  onPress={() => {
+                    const snap = exportSnapshot();
+                    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                      navigator.clipboard.writeText(snap).catch(() => {});
+                    }
+                    setToast({ label: 'Snapshot Copied to Clipboard', accent: REALMS.university.accent });
+                  }}
+                  style={styles.rollBtn}
+                >
+                  <Text style={styles.rollText}>Copy Snapshot</Text>
+                </SpringPressable>
+              </View>
+              <SpringPressable onPress={() => setSyncOpen((v) => !v)}>
+                <Text style={styles.notifDesc}>
+                  {syncOpen
+                    ? 'Paste a snapshot JSON below to restore on this device:'
+                    : 'Tap here to paste a snapshot from another device.'}
+                </Text>
+              </SpringPressable>
+              {syncOpen && (
+                <View style={{ gap: 8 }}>
+                  <TextInput
+                    value={syncText}
+                    onChangeText={setSyncText}
+                    multiline
+                    placeholder="Paste exported PulseOS JSON..."
+                    placeholderTextColor={COLORS.inkSubtle}
+                    style={[styles.input, { minHeight: 68 }]}
+                  />
+                  <SpringPressable
+                    onPress={() => {
+                      const ok = importSnapshot(syncText);
+                      setToast({
+                        label: ok ? 'Device Data Restored' : 'Invalid Snapshot JSON',
+                        accent: ok ? REALMS.venture.accent : COLORS.danger,
+                      });
+                      if (ok) {
+                        setSyncText('');
+                        setSyncOpen(false);
+                      }
+                    }}
+                    style={styles.testBtn}
+                  >
+                    <Text style={styles.testBtnText}>Restore Snapshot</Text>
+                  </SpringPressable>
+                </View>
+              )}
             </View>
 
             {/* Quick Manual Shipped Logger */}

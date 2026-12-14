@@ -59,6 +59,7 @@ export interface TaskItem {
   parentId?: string; // links to UniModule.id | RotaractProject.id | VentureProject.id
   taskType?: string; // Assignment | Lab | Exam | Deliverable | Milestone | Meeting
   weightPct?: number; // e.g. 15 (%) for uni assignments
+  scorePct?: number; // e.g. 88 (%) earned grade
   courseOrClient?: string; // display label fallback
   amountUsd?: number;
   subtasks: SubTask[];

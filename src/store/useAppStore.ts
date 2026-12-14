@@ -224,6 +224,9 @@ interface AppState {
   setNotificationPrefs: (patch: Partial<NotificationPrefs>) => void;
   rescheduleAllReminders: () => Promise<void>;
   rollUnfinishedToTomorrow: () => number;
+  setTaskScore: (taskId: string, scorePct: number) => void;
+  exportSnapshot: () => string;
+  importSnapshot: (jsonStr: string) => boolean;
 }
 
 const STAGE_ORDER: VentureStage[] = ['lead', 'building', 'review', 'invoiced', 'paid'];
@@ -538,6 +541,53 @@ export const useAppStore = create<AppState>()(
           }),
         }));
         return rolled;
+      },
+
+      setTaskScore: (taskId, scorePct) => {
+        const clamped = Math.max(0, Math.min(100, scorePct));
+        set((state) => ({
+          tasks: state.tasks.map((t) =>
+            t.id === taskId ? { ...t, scorePct: clamped, completed: true, completedAt: t.completedAt ?? new Date().toISOString() } : t
+          ),
+        }));
+      },
+
+      exportSnapshot: () => {
+        const s = get();
+        return JSON.stringify(
+          {
+            version: 2,
+            exportedAt: new Date().toISOString(),
+            uniModules: s.uniModules,
+            rotaractProjects: s.rotaractProjects,
+            ventures: s.ventures,
+            tasks: s.tasks,
+            shippedLogs: s.shippedLogs,
+            totalXp: s.totalXp,
+            streakDays: s.streakDays,
+          },
+          null,
+          2
+        );
+      },
+
+      importSnapshot: (jsonStr) => {
+        try {
+          const data = JSON.parse(jsonStr);
+          if (!Array.isArray(data.tasks)) return false;
+          set({
+            uniModules: data.uniModules ?? get().uniModules,
+            rotaractProjects: data.rotaractProjects ?? get().rotaractProjects,
+            ventures: data.ventures ?? get().ventures,
+            tasks: data.tasks,
+            shippedLogs: data.shippedLogs ?? get().shippedLogs,
+            totalXp: typeof data.totalXp === 'number' ? data.totalXp : get().totalXp,
+            streakDays: typeof data.streakDays === 'number' ? data.streakDays : get().streakDays,
+          });
+          return true;
+        } catch {
+          return false;
+        }
       },
     }),
     {

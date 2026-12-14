@@ -12,10 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays } from 'date-fns';
-import { ArrowRight, Check, Clock, Plus, Sparkles, X } from 'lucide-react-native';
+import { ArrowRight, Check, Clock, Copy, FileText, Plus, Sparkles, X } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
-import type { RotaractCommittee } from '../../src/types/models';
+import type { RotaractCommittee, TaskItem, VentureProject } from '../../src/types/models';
 import { runAIBriefing } from '../../src/utils/aiClient';
 import { formatCountdown } from '../../src/utils/time';
 import { FadeSlideIn, ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
@@ -39,6 +39,12 @@ export default function RealmsScreen() {
   const advanceVentureStage = useAppStore((s) => s.advanceVentureStage);
   const addTask = useAppStore((s) => s.addTask);
   const toggleTask = useAppStore((s) => s.toggleTask);
+  const setTaskScore = useAppStore((s) => s.setTaskScore);
+
+  // Score modal & Invoice modal
+  const [scoreTarget, setScoreTarget] = useState<TaskItem | null>(null);
+  const [scoreInput, setScoreInput] = useState('85');
+  const [invoiceProject, setInvoiceProject] = useState<VentureProject | null>(null);
 
   // AI Tool States
   const [aiInput, setAiInput] = useState('');
@@ -278,15 +284,53 @@ export default function RealmsScreen() {
                                   {t.weightPct ? ` · ${t.weightPct}% weight` : ''} · {cd.label}
                                 </Text>
                               </View>
+                              <SpringPressable
+                                onPress={() => {
+                                  setScoreInput(t.scorePct != null ? String(t.scorePct) : '85');
+                                  setScoreTarget(t);
+                                }}
+                                style={styles.scorePill}
+                              >
+                                <Text style={styles.scorePillText}>
+                                  {t.scorePct != null ? `${t.scorePct}%` : '+ Score'}
+                                </Text>
+                              </SpringPressable>
                             </SpringPressable>
                           );
                         })}
                       </View>
                     )}
 
-                    <Text style={styles.progressFoot}>
-                      {doneCount}/{modTasks.length} completed
-                    </Text>
+                    {(() => {
+                      const graded = modTasks.filter(
+                        (t) => t.scorePct != null && (t.weightPct ?? 0) > 0
+                      );
+                      const completedWeight = graded.reduce((a, t) => a + (t.weightPct ?? 0), 0);
+                      const weightedSum = graded.reduce(
+                        (a, t) => a + ((t.scorePct ?? 0) * (t.weightPct ?? 0)) / 100,
+                        0
+                      );
+                      const remaining = Math.max(0, 100 - completedWeight);
+                      const neededForA =
+                        remaining > 0 ? Math.round(((85 - weightedSum) / remaining) * 100) : null;
+
+                      return (
+                        <View style={styles.moduleFootRow}>
+                          <Text style={styles.gradePredict}>
+                            {completedWeight > 0
+                              ? `Earned ${weightedSum.toFixed(1)}/${completedWeight}%${
+                                  neededForA !== null
+                                    ? ` · Need ${Math.max(0, neededForA)}% on rest for A`
+                                    : ''
+                                }`
+                              : 'Tap + Score on graded work to predict GPA'}
+                          </Text>
+                          <Text style={styles.progressFoot}>
+                            {doneCount}/{modTasks.length}
+                          </Text>
+                        </View>
+                      );
+                    })()}
                   </View>
                 );
               })}
@@ -301,8 +345,26 @@ export default function RealmsScreen() {
                   {totalRacHours.toFixed(1)}h
                 </Text>
                 <Text style={styles.statDesc}>
-                  Total service & committee hours across {rotaractProjects.length} projects
+                  Service hours across {rotaractProjects.length} projects
                 </Text>
+                <SpringPressable
+                  onPress={() => {
+                    const report = [
+                      `Rotaract Service Report (${totalRacHours.toFixed(1)}h total)`,
+                      ...rotaractProjects.map(
+                        (p) => `- ${p.name} [${p.committee}] (${p.role}): ${p.hoursLogged}h`
+                      ),
+                    ].join('\n');
+                    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                      navigator.clipboard.writeText(report).catch(() => {});
+                    }
+                    setToast({ label: 'Service Report Copied', accent: activeMeta.accent });
+                  }}
+                  style={styles.addChildBtn}
+                >
+                  <Copy size={12} color={activeMeta.accent} />
+                  <Text style={[styles.addChildText, { color: activeMeta.accent }]}>Report</Text>
+                </SpringPressable>
               </View>
 
               {rotaractProjects.map((proj) => {
@@ -439,22 +501,34 @@ export default function RealmsScreen() {
                         <ArrowRight size={11} color={activeMeta.accent} />
                       </SpringPressable>
 
-                      <SpringPressable
-                        onPress={() => {
-                          setCType('Milestone');
-                          setChildTarget({
-                            realm: 'venture',
-                            parentId: v.id,
-                            parentLabel: v.clientName,
-                          });
-                        }}
-                        style={styles.addChildBtn}
-                      >
-                        <Plus size={13} color={activeMeta.accent} />
-                        <Text style={[styles.addChildText, { color: activeMeta.accent }]}>
-                          Milestone
-                        </Text>
-                      </SpringPressable>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <SpringPressable
+                          onPress={() => setInvoiceProject(v)}
+                          style={styles.addChildBtn}
+                        >
+                          <FileText size={12} color={activeMeta.accent} />
+                          <Text style={[styles.addChildText, { color: activeMeta.accent }]}>
+                            Invoice
+                          </Text>
+                        </SpringPressable>
+
+                        <SpringPressable
+                          onPress={() => {
+                            setCType('Milestone');
+                            setChildTarget({
+                              realm: 'venture',
+                              parentId: v.id,
+                              parentLabel: v.clientName,
+                            });
+                          }}
+                          style={styles.addChildBtn}
+                        >
+                          <Plus size={13} color={activeMeta.accent} />
+                          <Text style={[styles.addChildText, { color: activeMeta.accent }]}>
+                            Milestone
+                          </Text>
+                        </SpringPressable>
+                      </View>
                     </View>
 
                     {vTasks.length > 0 && (
@@ -622,6 +696,106 @@ export default function RealmsScreen() {
             >
               <Text style={styles.createBtnText}>CREATE</Text>
             </SpringPressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal: Enter Grade Score */}
+      <Modal visible={Boolean(scoreTarget)} animationType="fade" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalTop}>
+              <Text style={styles.modalTitle}>Enter Score (%)</Text>
+              <Pressable onPress={() => setScoreTarget(null)}>
+                <X size={20} color={COLORS.inkMuted} />
+              </Pressable>
+            </View>
+            <Text style={styles.creditText}>{scoreTarget?.title}</Text>
+            <TextInput
+              value={scoreInput}
+              onChangeText={setScoreInput}
+              keyboardType="numeric"
+              placeholder="e.g. 88"
+              placeholderTextColor={COLORS.inkSubtle}
+              style={styles.modalInput}
+            />
+            <SpringPressable
+              onPress={() => {
+                if (scoreTarget) {
+                  setTaskScore(scoreTarget.id, Number(scoreInput) || 0);
+                  setToast({
+                    label: `Saved ${Number(scoreInput) || 0}%`,
+                    accent: REALMS.university.accent,
+                  });
+                }
+                setScoreTarget(null);
+              }}
+              style={[styles.createBtn, { backgroundColor: REALMS.university.accent }]}
+            >
+              <Text style={styles.createBtnText}>SAVE GRADE</Text>
+            </SpringPressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal: Client Invoice Preview */}
+      <Modal visible={Boolean(invoiceProject)} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalTop}>
+              <Text style={styles.modalTitle}>Client Invoice</Text>
+              <Pressable onPress={() => setInvoiceProject(null)}>
+                <X size={20} color={COLORS.inkMuted} />
+              </Pressable>
+            </View>
+
+            {invoiceProject && (
+              <View style={styles.invoiceBox}>
+                <Text style={styles.invoiceNum}>
+                  INV-{invoiceProject.id.slice(-4).toUpperCase()}
+                </Text>
+                <Text style={styles.cardTitle}>{invoiceProject.clientName}</Text>
+                <Text style={styles.creditText}>{invoiceProject.projectName}</Text>
+                <View style={styles.invoiceDivider} />
+                <View style={styles.invoiceRow}>
+                  <Text style={styles.invoiceLabel}>Status</Text>
+                  <Text style={styles.invoiceVal}>{invoiceProject.stage.toUpperCase()}</Text>
+                </View>
+                <View style={styles.invoiceRow}>
+                  <Text style={styles.invoiceLabel}>Amount Due</Text>
+                  <Text style={[styles.moneyBadge, { color: REALMS.venture.accent }]}>
+                    ${invoiceProject.valueUsd} USD
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <SpringPressable
+                onPress={() => {
+                  if (!invoiceProject) return;
+                  const txt = `INVOICE INV-${invoiceProject.id.slice(-4).toUpperCase()}\nClient: ${invoiceProject.clientName}\nProject: ${invoiceProject.projectName}\nAmount Due: $${invoiceProject.valueUsd} USD\nStatus: ${invoiceProject.stage.toUpperCase()}`;
+                  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                    navigator.clipboard.writeText(txt).catch(() => {});
+                  }
+                  setToast({ label: 'Invoice Copied', accent: REALMS.venture.accent });
+                  setInvoiceProject(null);
+                }}
+                style={[styles.createBtn, { flex: 1, backgroundColor: REALMS.venture.accent }]}
+              >
+                <Text style={styles.createBtnText}>COPY INVOICE</Text>
+              </SpringPressable>
+              {Platform.OS === 'web' && (
+                <SpringPressable
+                  onPress={() => {
+                    if (typeof window !== 'undefined') window.print();
+                  }}
+                  style={[styles.createBtn, { flex: 1, backgroundColor: COLORS.ink }]}
+                >
+                  <Text style={styles.createBtnText}>PRINT PDF</Text>
+                </SpringPressable>
+              )}
+            </View>
           </View>
         </View>
       </Modal>
@@ -874,7 +1048,64 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.mono,
     fontSize: 10.5,
     color: COLORS.inkSubtle,
-    textAlign: 'right',
+  },
+  moduleFootRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  gradePredict: {
+    fontFamily: FONTS.mono,
+    fontSize: 10.5,
+    color: REALMS.university.accent,
+    flex: 1,
+  },
+  scorePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: REALMS.university.border,
+  },
+  scorePillText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+    color: REALMS.university.accent,
+  },
+  invoiceBox: {
+    backgroundColor: COLORS.bg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    gap: 6,
+  },
+  invoiceNum: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10.5,
+    color: COLORS.inkMuted,
+  },
+  invoiceDivider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    marginVertical: 6,
+  },
+  invoiceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  invoiceLabel: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    color: COLORS.inkMuted,
+  },
+  invoiceVal: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 12,
+    color: COLORS.ink,
   },
   statBanner: {
     flexDirection: 'row',

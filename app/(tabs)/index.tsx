@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, addHours, format } from 'date-fns';
-import { Bell, BellRing, Feather, Flame, Plus, Sparkles, X, Zap } from 'lucide-react-native';
+import { Bell, BellRing, Feather, Flame, Plus, Search, Sparkles, X, Zap } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
 import type { EnergyLevel, TaskItem } from '../../src/types/models';
@@ -21,6 +21,7 @@ import { BrainDumpBar } from '../../src/components/BrainDumpBar';
 import { TaskCard } from '../../src/components/TaskCard';
 import { FocusModal } from '../../src/components/FocusModal';
 import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
+import { CommandPalette } from '../../src/components/CommandPalette';
 import { ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
 import {
   getWebNotificationStatus,
@@ -48,6 +49,7 @@ export default function CommandCenterScreen() {
   const [nowMs, setNowMs] = useState(Date.now());
   const [filter, setFilter] = useState<EnergyFilter>('all');
   const [focusTask, setFocusTask] = useState<TaskItem | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState<{ label: string; xp?: number; accent?: string } | null>(null);
   const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'default' | 'unsupported'>(() =>
     getWebNotificationStatus()
@@ -169,6 +171,10 @@ export default function CommandCenterScreen() {
             </View>
 
             <View style={styles.headerActions}>
+              <SpringPressable onPress={() => setPaletteOpen(true)} style={styles.searchBtn}>
+                <Search size={15} color={COLORS.ink} />
+              </SpringPressable>
+
               <SpringPressable
                 onPress={handleEnableAlerts}
                 style={[
@@ -296,6 +302,7 @@ export default function CommandCenterScreen() {
       </ScreenTransition>
 
       {/* Lock-In Focus Modal */}
+      <CommandPalette visible={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <FocusModal
         task={focusTask}
         onClose={() => setFocusTask(null)}
@@ -462,6 +469,16 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 10,
     backgroundColor: COLORS.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },

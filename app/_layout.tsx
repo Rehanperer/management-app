@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -17,6 +17,7 @@ import {
 } from '@expo-google-fonts/jetbrains-mono';
 import { COLORS } from '../src/theme/tokens';
 import { useAppStore } from '../src/store/useAppStore';
+import { CommandPalette } from '../src/components/CommandPalette';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -35,6 +36,19 @@ export default function RootLayout() {
   const toggleTask = useAppStore((s) => s.toggleTask);
   const snoozeTask = useAppStore((s) => s.snoozeTask);
   const rescheduleAllReminders = useAppStore((s) => s.rescheduleAllReminders);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (fontsLoaded) {
@@ -90,6 +104,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       </Stack>
+      <CommandPalette visible={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </View>
   );
 }
