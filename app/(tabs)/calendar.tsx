@@ -27,6 +27,7 @@ import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
 import { FadeSlideIn, SpringPressable } from '../../src/components/AnimatedPrimitives';
+import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 import { RealmBadge } from '../../src/components/RealmBadge';
 
 const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -40,6 +41,7 @@ export default function CalendarScreen() {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [realmFilter, setRealmFilter] = useState<RealmId | 'all'>('all');
+  const [toast, setToast] = useState<{ label: string; xp?: number; accent?: string } | null>(null);
 
   // Add to selected date modal
   const [addOpen, setAddOpen] = useState(false);
@@ -47,10 +49,15 @@ export default function CalendarScreen() {
   const [newRealm, setNewRealm] = useState<RealmId>('university');
   const [newType, setNewType] = useState('Assignment');
 
-  const daysGrid = useMemo(() => {
+  const weeksGrid = useMemo(() => {
     const start = startOfWeek(startOfMonth(currentMonth), { weekStartsOn: 1 });
     const end = endOfWeek(endOfMonth(currentMonth), { weekStartsOn: 1 });
-    return eachDayOfInterval({ start, end });
+    const allDays = eachDayOfInterval({ start, end });
+    const weeks: Date[][] = [];
+    for (let i = 0; i < allDays.length; i += 7) {
+      weeks.push(allDays.slice(i, i + 7));
+    }
+    return weeks;
   }, [currentMonth]);
 
   const itemsForDay = (day: Date) => {
@@ -83,20 +90,34 @@ export default function CalendarScreen() {
       taskType: newType,
       dueAt: due.toISOString(),
     });
+    setToast({
+      label: `Scheduled for ${format(selectedDate, 'MMM d')}`,
+      accent: REALMS[newRealm].accent,
+    });
     setNewTitle('');
     setAddOpen(false);
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <ApplePaySuccess
+        visible={Boolean(toast)}
+        label={toast?.label ?? ''}
+        xp={toast?.xp}
+        accent={toast?.accent}
+        onDone={() => setToast(null)}
+      />
+
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.container}>
           {/* Header */}
           <FadeSlideIn delay={0}>
             <View style={styles.header}>
-              <View>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.kicker}>TIMELINE & DEADLINE MATRIX</Text>
-                <Text style={styles.pageTitle}>{format(currentMonth, 'MMMM yyyy')}</Text>
+                <Text style={styles.pageTitle} numberOfLines={1} adjustsFontSizeToFit>
+                  {format(currentMonth, 'MMM yyyy').toUpperCase()}
+                </Text>
               </View>
               <View style={styles.navRow}>
                 <SpringPressable
@@ -132,7 +153,7 @@ export default function CalendarScreen() {
               style={[styles.filterChip, realmFilter === 'all' && styles.filterChipActive]}
             >
               <Text style={[styles.filterText, realmFilter === 'all' && styles.filterTextActive]}>
-                ALL REALMS
+                ALL
               </Text>
             </SpringPressable>
             {(['university', 'rotaract', 'venture', 'personal'] as RealmId[]).map((r) => {
@@ -155,59 +176,63 @@ export default function CalendarScreen() {
             })}
           </View>
 
-          {/* Calendar Grid Card */}
+          {/* Calendar Grid Card (Explicit 7-column flex rows) */}
           <FadeSlideIn delay={60}>
             <View style={styles.calendarCard}>
               <View style={styles.weekHeader}>
                 {WEEKDAYS.map((w) => (
-                  <Text key={w} style={styles.weekLabel}>
-                    {w}
-                  </Text>
+                  <View key={w} style={styles.weekLabelCell}>
+                    <Text style={styles.weekLabel}>{w}</Text>
+                  </View>
                 ))}
               </View>
 
-              <View style={styles.grid}>
-                {daysGrid.map((day) => {
-                  const inMonth = isSameMonth(day, currentMonth);
-                  const selected = isSameDay(day, selectedDate);
-                  const today = isToday(day);
-                  const { dayTasks, dayEvents } = itemsForDay(day);
-                  const dots: string[] = [
-                    ...dayTasks.map((t) => REALMS[t.realm].accent),
-                    ...dayEvents.map(() => REALMS.rotaract.accent),
-                  ];
+              <View style={styles.weeksCol}>
+                {weeksGrid.map((week, wIdx) => (
+                  <View key={wIdx} style={styles.weekRow}>
+                    {week.map((day) => {
+                      const inMonth = isSameMonth(day, currentMonth);
+                      const selected = isSameDay(day, selectedDate);
+                      const today = isToday(day);
+                      const { dayTasks, dayEvents } = itemsForDay(day);
+                      const dots: string[] = [
+                        ...dayTasks.map((t) => REALMS[t.realm].accent),
+                        ...dayEvents.map(() => REALMS.rotaract.accent),
+                      ];
 
-                  return (
-                    <SpringPressable
-                      key={day.toISOString()}
-                      onPress={() => setSelectedDate(day)}
-                      scaleTo={0.92}
-                      style={[
-                        styles.dayCell,
-                        !inMonth && styles.dayOutside,
-                        today && styles.dayToday,
-                        selected && styles.daySelected,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.dayNum,
-                          !inMonth && styles.dayNumMuted,
-                          today && { color: REALMS.venture.accent },
-                          selected && { color: COLORS.ink, fontFamily: FONTS.monoBold },
-                        ]}
-                      >
-                        {format(day, 'd')}
-                      </Text>
+                      return (
+                        <SpringPressable
+                          key={day.toISOString()}
+                          onPress={() => setSelectedDate(day)}
+                          scaleTo={0.9}
+                          style={[
+                            styles.dayCell,
+                            !inMonth && styles.dayOutside,
+                            today && styles.dayToday,
+                            selected && styles.daySelected,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.dayNum,
+                              !inMonth && styles.dayNumMuted,
+                              today && { color: REALMS.venture.accent, fontFamily: FONTS.monoBold },
+                              selected && { color: COLORS.ink, fontFamily: FONTS.monoBold },
+                            ]}
+                          >
+                            {format(day, 'd')}
+                          </Text>
 
-                      <View style={styles.dotsRow}>
-                        {dots.slice(0, 4).map((color, idx) => (
-                          <View key={idx} style={[styles.dot, { backgroundColor: color }]} />
-                        ))}
-                      </View>
-                    </SpringPressable>
-                  );
-                })}
+                          <View style={styles.dotsRow}>
+                            {dots.slice(0, 3).map((color, idx) => (
+                              <View key={idx} style={[styles.dot, { backgroundColor: color }]} />
+                            ))}
+                          </View>
+                        </SpringPressable>
+                      );
+                    })}
+                  </View>
+                ))}
               </View>
             </View>
           </FadeSlideIn>
@@ -215,7 +240,7 @@ export default function CalendarScreen() {
           {/* Selected Day Agenda */}
           <FadeSlideIn delay={120}>
             <View style={styles.agendaHeader}>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.kicker}>SELECTED DAY AGENDA</Text>
                 <Text style={styles.agendaTitle}>{format(selectedDate, 'EEEE, MMM d')}</Text>
               </View>
@@ -229,8 +254,8 @@ export default function CalendarScreen() {
               {selectedAgenda.dayTasks.length === 0 && selectedAgenda.dayEvents.length === 0 ? (
                 <View style={styles.emptyCard}>
                   <Text style={styles.emptyText}>
-                    Clear schedule on {format(selectedDate, 'MMM d')}. Tap ADD TO DAY to plan
-                    ahead.
+                    Clear schedule on {format(selectedDate, 'MMM d')}. Tap ADD TO DAY to schedule
+                    something.
                   </Text>
                 </View>
               ) : (
@@ -251,7 +276,16 @@ export default function CalendarScreen() {
                   {selectedAgenda.dayTasks.map((t) => (
                     <SpringPressable
                       key={t.id}
-                      onPress={() => toggleTask(t.id)}
+                      onPress={() => {
+                        if (!t.completed) {
+                          setToast({
+                            label: t.title,
+                            xp: t.xp,
+                            accent: REALMS[t.realm].accent,
+                          });
+                        }
+                        toggleTask(t.id);
+                      }}
                       style={[styles.agendaCard, t.completed && { opacity: 0.5 }]}
                     >
                       <View style={[styles.bar, { backgroundColor: REALMS[t.realm].accent }]} />
@@ -372,7 +406,7 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     maxWidth: 740,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 12,
     gap: 14,
   },
@@ -380,27 +414,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
   },
   kicker: {
     fontFamily: FONTS.monoBold,
     fontSize: 10,
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
     color: COLORS.inkMuted,
   },
   pageTitle: {
     fontFamily: FONTS.displayExtra,
-    fontSize: 26,
+    fontSize: 22,
     color: COLORS.ink,
   },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    flexShrink: 0,
   },
   navBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 9,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -408,9 +444,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   todayBtn: {
-    paddingHorizontal: 10,
-    height: 34,
-    borderRadius: 10,
+    paddingHorizontal: 9,
+    height: 32,
+    borderRadius: 9,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -428,7 +464,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterChip: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 9,
     backgroundColor: COLORS.surface,
@@ -452,30 +488,32 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 12,
+    padding: 10,
     gap: 8,
   },
   weekHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: 5,
+  },
+  weekLabelCell: {
+    flex: 1,
+    alignItems: 'center',
   },
   weekLabel: {
-    width: '13.5%',
-    textAlign: 'center',
     fontFamily: FONTS.monoBold,
     fontSize: 10,
     color: COLORS.inkSubtle,
   },
-  grid: {
+  weeksCol: {
+    gap: 5,
+  },
+  weekRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 6,
+    gap: 5,
   },
   dayCell: {
-    width: '13.5%',
-    aspectRatio: 1,
-    minHeight: 44,
+    flex: 1,
+    height: 48,
     borderRadius: 10,
     backgroundColor: COLORS.bg,
     borderWidth: 1,
@@ -483,13 +521,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    padding: 4,
+    paddingVertical: 4,
   },
   dayOutside: {
-    opacity: 0.35,
+    opacity: 0.32,
   },
   dayToday: {
-    borderColor: REALMS.venture.border,
+    borderColor: REALMS.venture.accent,
   },
   daySelected: {
     backgroundColor: COLORS.surfaceElevated,
@@ -508,6 +546,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 3,
     minHeight: 6,
+    alignItems: 'center',
   },
   dot: {
     width: 5,
@@ -518,11 +557,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
     marginTop: 4,
   },
   agendaTitle: {
     fontFamily: FONTS.display,
-    fontSize: 19,
+    fontSize: 18,
     color: COLORS.ink,
   },
   addDateBtn: {
@@ -533,6 +573,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 8,
     borderRadius: 10,
+    flexShrink: 0,
   },
   addDateText: {
     fontFamily: FONTS.monoBold,

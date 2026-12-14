@@ -8,6 +8,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 interface SpringPressableProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
   scaleTo?: number;
@@ -15,11 +17,12 @@ interface SpringPressableProps extends Omit<PressableProps, 'style'> {
 }
 
 /**
- * Tactile micro-interaction button/card wrapper with spring press feedback.
+ * Single-node animated Pressable so flex, width%, and aspectRatio
+ * behave identically to a standard Pressable on mobile & web.
  */
 export function SpringPressable({
   style,
-  scaleTo = 0.96,
+  scaleTo = 0.95,
   children,
   onPressIn,
   onPressOut,
@@ -31,7 +34,7 @@ export function SpringPressable({
     Animated.spring(scale, {
       toValue: scaleTo,
       useNativeDriver: true,
-      speed: 40,
+      speed: 45,
       bounciness: 6,
     }).start();
     onPressIn?.(e);
@@ -41,25 +44,30 @@ export function SpringPressable({
     Animated.spring(scale, {
       toValue: 1,
       useNativeDriver: true,
-      speed: 28,
-      bounciness: 10,
+      speed: 26,
+      bounciness: 12,
     }).start();
     onPressOut?.(e);
   };
 
   return (
-    <Pressable onPressIn={handleIn} onPressOut={handleOut} {...rest}>
-      <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
-    </Pressable>
+    <AnimatedPressable
+      onPressIn={handleIn}
+      onPressOut={handleOut}
+      style={[style, { transform: [{ scale }] }]}
+      {...rest}
+    >
+      {children}
+    </AnimatedPressable>
   );
 }
 
 /**
- * Smooth entrance animation for cards, list items, and sections.
+ * Smooth Apple-style spring entrance animation for cards and sections.
  */
 export function FadeSlideIn({
   delay = 0,
-  offsetY = 12,
+  offsetY = 14,
   style,
   children,
 }: {
@@ -75,7 +83,7 @@ export function FadeSlideIn({
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 320,
+        duration: 280,
         delay,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
@@ -83,8 +91,8 @@ export function FadeSlideIn({
       Animated.spring(translateY, {
         toValue: 0,
         delay,
-        speed: 18,
-        bounciness: 5,
+        speed: 20,
+        bounciness: 6,
         useNativeDriver: true,
       }),
     ]).start();

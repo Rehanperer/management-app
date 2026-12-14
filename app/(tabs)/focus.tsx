@@ -6,6 +6,7 @@ import { CheckCircle2, Pause, Play, RotateCcw } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
 import { FadeSlideIn, PulseDot, SpringPressable } from '../../src/components/AnimatedPrimitives';
+import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 import { showDirectNotification } from '../../src/utils/notifications';
 
 export default function FocusStudioScreen() {
@@ -18,6 +19,7 @@ export default function FocusStudioScreen() {
   const [presetMin, setPresetMin] = useState(25);
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
+  const [toast, setToast] = useState<{ label: string; xp?: number; accent?: string } | null>(null);
 
   useEffect(() => {
     if (!running) return;
@@ -49,12 +51,18 @@ export default function FocusStudioScreen() {
 
   const handleComplete = () => {
     const elapsed = Math.max(1, Math.round((totalSecs - secondsLeft) / 60));
+    const earned = elapsed >= 25 ? 60 : 35;
     addShippedLog({
       title: label.trim() || `${presetMin}m Deep Focus (${activeMeta.label})`,
       realm,
-      xp: elapsed >= 25 ? 60 : 35,
+      xp: earned,
       source: 'focus_session',
       durationMin: elapsed,
+    });
+    setToast({
+      label: label.trim() || `${activeMeta.label} Focus Logged`,
+      xp: earned,
+      accent: activeMeta.accent,
     });
     setRunning(false);
     setSecondsLeft(presetMin * 60);
@@ -75,6 +83,13 @@ export default function FocusStudioScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <ApplePaySuccess
+        visible={Boolean(toast)}
+        label={toast?.label ?? ''}
+        xp={toast?.xp}
+        accent={toast?.accent}
+        onDone={() => setToast(null)}
+      />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.container}>
           <FadeSlideIn delay={0}>
@@ -208,11 +223,13 @@ export default function FocusStudioScreen() {
                   style={[styles.playBtn, { backgroundColor: activeMeta.accent }]}
                 >
                   {running ? (
-                    <Pause size={17} color={COLORS.bg} />
+                    <Pause size={16} color={COLORS.bg} />
                   ) : (
-                    <Play size={17} color={COLORS.bg} />
+                    <Play size={16} color={COLORS.bg} />
                   )}
-                  <Text style={styles.playText}>{running ? 'PAUSE' : 'START FOCUS'}</Text>
+                  <Text style={styles.playText} numberOfLines={1}>
+                    {running ? 'PAUSE' : 'START'}
+                  </Text>
                 </SpringPressable>
 
                 <SpringPressable onPress={handleComplete} style={styles.shipBtn}>

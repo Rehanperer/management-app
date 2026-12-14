@@ -20,6 +20,7 @@ import { BalanceRings } from '../../src/components/BalanceRings';
 import { BrainDumpBar } from '../../src/components/BrainDumpBar';
 import { TaskCard } from '../../src/components/TaskCard';
 import { FocusModal } from '../../src/components/FocusModal';
+import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 import {
   getWebNotificationStatus,
   requestAppNotificationPermission,
@@ -46,6 +47,7 @@ export default function CommandCenterScreen() {
   const [nowMs, setNowMs] = useState(Date.now());
   const [filter, setFilter] = useState<EnergyFilter>('all');
   const [focusTask, setFocusTask] = useState<TaskItem | null>(null);
+  const [toast, setToast] = useState<{ label: string; xp?: number; accent?: string } | null>(null);
   const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'default' | 'unsupported'>(() =>
     getWebNotificationStatus()
   );
@@ -143,6 +145,13 @@ export default function CommandCenterScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <ApplePaySuccess
+        visible={Boolean(toast)}
+        label={toast?.label ?? ''}
+        xp={toast?.xp}
+        accent={toast?.accent}
+        onDone={() => setToast(null)}
+      />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -258,7 +267,16 @@ export default function CommandCenterScreen() {
                   key={task.id}
                   task={task}
                   nowMs={nowMs}
-                  onToggle={toggleTask}
+                  onToggle={(id) => {
+                    if (!task.completed) {
+                      setToast({
+                        label: task.title,
+                        xp: task.xp,
+                        accent: REALMS[task.realm].accent,
+                      });
+                    }
+                    toggleTask(id);
+                  }}
                   onSnooze={snoozeTask}
                   onDelete={deleteTask}
                   onToggleSubtask={toggleSubtask}

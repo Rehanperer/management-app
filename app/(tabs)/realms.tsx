@@ -19,11 +19,13 @@ import type { RotaractCommittee } from '../../src/types/models';
 import { runAIBriefing } from '../../src/utils/aiClient';
 import { formatCountdown } from '../../src/utils/time';
 import { FadeSlideIn, SpringPressable } from '../../src/components/AnimatedPrimitives';
+import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 
 type WorkspaceTab = 'university' | 'rotaract' | 'venture';
 
 export default function RealmsScreen() {
   const [tab, setTab] = useState<WorkspaceTab>('university');
+  const [toast, setToast] = useState<{ label: string; xp?: number; accent?: string } | null>(null);
 
   const uniModules = useAppStore((s) => s.uniModules);
   const rotaractProjects = useAppStore((s) => s.rotaractProjects);
@@ -143,6 +145,13 @@ export default function RealmsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <ApplePaySuccess
+        visible={Boolean(toast)}
+        label={toast?.label ?? ''}
+        xp={toast?.xp}
+        accent={toast?.accent}
+        onDone={() => setToast(null)}
+      />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.container}>
           <FadeSlideIn delay={0}>
