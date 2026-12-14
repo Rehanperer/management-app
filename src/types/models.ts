@@ -4,6 +4,42 @@ export type EnergyLevel = 'deep' | 'quick' | 'admin';
 
 export type VentureStage = 'lead' | 'building' | 'review' | 'invoiced' | 'paid';
 
+export type RotaractCommittee =
+  | 'Community'
+  | 'Club Service'
+  | 'PR & Media'
+  | 'Finance'
+  | 'Professional';
+
+export interface UniModule {
+  id: string;
+  code: string; // e.g. CS301
+  name: string; // e.g. Operating Systems
+  credits: number;
+  createdAt: string;
+}
+
+export interface RotaractProject {
+  id: string;
+  name: string; // e.g. Project Pulse — Blood Camp
+  committee: RotaractCommittee;
+  role: string; // e.g. Project Chair, PR Lead
+  hoursLogged: number;
+  eventDate: string | null;
+  status: 'active' | 'completed';
+}
+
+export interface VentureProject {
+  id: string;
+  clientName: string;
+  projectName: string;
+  stage: VentureStage;
+  valueUsd: number;
+  nextMilestone?: string;
+  dueAt?: string | null;
+  updatedAt: string;
+}
+
 export interface SubTask {
   id: string;
   title: string;
@@ -20,7 +56,10 @@ export interface TaskItem {
   completed: boolean;
   completedAt: string | null;
   createdAt: string;
-  courseOrClient?: string;
+  parentId?: string; // links to UniModule.id | RotaractProject.id | VentureProject.id
+  taskType?: string; // Assignment | Lab | Exam | Deliverable | Milestone | Meeting
+  weightPct?: number; // e.g. 15 (%) for uni assignments
+  courseOrClient?: string; // display label fallback
   amountUsd?: number;
   subtasks: SubTask[];
   notes?: string;
@@ -37,26 +76,6 @@ export interface ShippedLog {
   durationMin?: number;
 }
 
-export interface VentureProject {
-  id: string;
-  clientName: string;
-  projectName: string;
-  stage: VentureStage;
-  valueUsd: number;
-  nextMilestone?: string;
-  dueAt?: string | null;
-  updatedAt: string;
-}
-
-export interface RotaractItem {
-  id: string;
-  title: string;
-  committee: 'Community' | 'Club Service' | 'PR & Media' | 'Finance' | 'Professional';
-  hoursLogged: number;
-  eventDate?: string | null;
-  status: 'upcoming' | 'done';
-}
-
 export interface ParsedBrainDumpResult {
   items: Array<{
     kind: 'task' | 'shipped';
@@ -65,6 +84,8 @@ export interface ParsedBrainDumpResult {
     energy: EnergyLevel;
     dueAt: string | null;
     courseOrClient?: string;
+    taskType?: string;
+    weightPct?: number;
     amountUsd?: number;
     subtasks?: string[];
     reminderOffsetsMin?: number[];
@@ -74,7 +95,7 @@ export interface ParsedBrainDumpResult {
 
 export interface NotificationPrefs {
   enabled: boolean;
-  morningBriefingHour: number; // 8 = 8:00 AM
-  eveningWrapHour: number; // 21 = 9:00 PM
-  escalatingAlerts: boolean; // 24h, 3h, 30m
+  morningBriefingHour: number;
+  eveningWrapHour: number;
+  escalatingAlerts: boolean;
 }

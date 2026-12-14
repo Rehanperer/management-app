@@ -6,6 +6,7 @@ import type { TaskItem } from '../types/models';
 import { formatCountdown } from '../utils/time';
 import { showDirectNotification } from '../utils/notifications';
 import { RealmBadge } from './RealmBadge';
+import { PulseDot, SpringPressable } from './AnimatedPrimitives';
 
 interface TaskCardProps {
   task: TaskItem;
@@ -64,7 +65,7 @@ export function TaskCard({
               ]}
             >
               {countdown.isUrgent && !task.completed ? (
-                <Flame size={11} color={countdown.isOverdue ? COLORS.danger : COLORS.spark} />
+                <PulseDot color={countdown.isOverdue ? COLORS.danger : COLORS.spark} size={6} />
               ) : null}
               <Text
                 style={[
@@ -109,7 +110,7 @@ export function TaskCard({
         )}
 
         <View style={styles.actionsRow}>
-          <Pressable
+          <SpringPressable
             onPress={() => onToggle(task.id)}
             style={[
               styles.shipBtn,
@@ -127,29 +128,29 @@ export function TaskCard({
             >
               {task.completed ? 'Undo' : `Ship +${task.xp}XP`}
             </Text>
-          </Pressable>
+          </SpringPressable>
 
           {!task.completed && (
             <>
-              <Pressable onPress={() => onFocus(task)} style={styles.miniBtn}>
+              <SpringPressable onPress={() => onFocus(task)} style={styles.miniBtn}>
                 <Play size={12} color={COLORS.ink} />
                 <Text style={styles.miniBtnText}>Lock In</Text>
-              </Pressable>
+              </SpringPressable>
 
-              <Pressable onPress={() => onSnooze(task.id, 60)} style={styles.miniBtn}>
+              <SpringPressable onPress={() => onSnooze(task.id, 60)} style={styles.miniBtn}>
                 <Clock size={12} color={COLORS.inkMuted} />
                 <Text style={styles.miniBtnText}>+1h</Text>
-              </Pressable>
+              </SpringPressable>
 
-              <Pressable onPress={handleTestPing} style={styles.iconAction}>
+              <SpringPressable onPress={handleTestPing} style={styles.iconAction}>
                 <Bell size={13} color={COLORS.inkMuted} />
-              </Pressable>
+              </SpringPressable>
             </>
           )}
 
-          <Pressable onPress={() => onDelete(task.id)} style={styles.iconAction}>
+          <SpringPressable onPress={() => onDelete(task.id)} style={styles.iconAction}>
             <Trash2 size={13} color={COLORS.inkSubtle} />
-          </Pressable>
+          </SpringPressable>
         </View>
       </View>
     </View>

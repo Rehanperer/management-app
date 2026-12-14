@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { addHours, addDays } from 'date-fns';
+import { addDays, addHours } from 'date-fns';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { RealmId } from '../theme/tokens';
@@ -7,9 +7,11 @@ import type {
   EnergyLevel,
   NotificationPrefs,
   ParsedBrainDumpResult,
-  RotaractItem,
+  RotaractCommittee,
+  RotaractProject,
   ShippedLog,
   TaskItem,
+  UniModule,
   VentureProject,
   VentureStage,
 } from '../types/models';
@@ -17,61 +19,35 @@ import { clearTaskReminders, scheduleTaskReminders } from '../utils/notification
 
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-function buildSeedTasks(): TaskItem[] {
+function buildSeedUniModules(): UniModule[] {
+  const now = new Date().toISOString();
+  return [
+    { id: 'mod-cs301', code: 'CS301', name: 'Operating Systems', credits: 4, createdAt: now },
+    { id: 'mod-se204', code: 'SE204', name: 'Software Architecture', credits: 3, createdAt: now },
+    { id: 'mod-ai310', code: 'AI310', name: 'Machine Learning', credits: 4, createdAt: now },
+  ];
+}
+
+function buildSeedRotaractProjects(): RotaractProject[] {
   const now = new Date();
   return [
     {
-      id: 'seed-uni-1',
-      title: 'Submit OS Process Scheduling Lab Report',
-      realm: 'university',
-      energy: 'deep',
-      dueAt: addHours(now, 4).toISOString(),
-      reminderOffsetsMin: [180, 30],
-      completed: false,
-      completedAt: null,
-      createdAt: now.toISOString(),
-      courseOrClient: 'CS301 · Operating Systems',
-      subtasks: [
-        { id: 'st-1', title: 'Export Gantt chart screenshots', done: true },
-        { id: 'st-2', title: 'Write Round Robin vs SJF analysis', done: false },
-        { id: 'st-3', title: 'Upload PDF to LMS before cutoff', done: false },
-      ],
-      xp: 60,
+      id: 'rac-proj-1',
+      name: 'Project Pulse — Blood Donation Camp',
+      committee: 'Community',
+      role: 'Project Chair',
+      hoursLogged: 6.5,
+      eventDate: addDays(now, 5).toISOString(),
+      status: 'active',
     },
     {
-      id: 'seed-rac-1',
-      title: 'Finalize Blood Donation Camp Sponsor Deck',
-      realm: 'rotaract',
-      energy: 'quick',
-      dueAt: addHours(now, 19).toISOString(),
-      reminderOffsetsMin: [1440, 180, 30],
-      completed: false,
-      completedAt: null,
-      createdAt: now.toISOString(),
-      courseOrClient: 'Community Service · Project Pulse',
-      subtasks: [
-        { id: 'st-4', title: 'Update budget tier slide', done: false },
-        { id: 'st-5', title: 'Send PDF to President for sign-off', done: false },
-      ],
-      xp: 45,
-    },
-    {
-      id: 'seed-dev-1',
-      title: 'Ship Vercel preview & send invoice to Apex Studio',
-      realm: 'venture',
-      energy: 'deep',
-      dueAt: addDays(now, 1).toISOString(),
-      reminderOffsetsMin: [1440, 180, 30],
-      completed: false,
-      completedAt: null,
-      createdAt: now.toISOString(),
-      courseOrClient: 'Apex Studio',
-      amountUsd: 350,
-      subtasks: [
-        { id: 'st-6', title: 'Fix mobile nav Safari overflow', done: false },
-        { id: 'st-7', title: 'Run Lighthouse & deploy main', done: false },
-      ],
-      xp: 80,
+      id: 'rac-proj-2',
+      name: 'Installation Week & Aftermovie',
+      committee: 'PR & Media',
+      role: 'Media Lead',
+      hoursLogged: 4,
+      eventDate: addDays(now, 12).toISOString(),
+      status: 'active',
     },
   ];
 }
@@ -112,46 +88,122 @@ function buildSeedVentures(): VentureProject[] {
   ];
 }
 
-function buildSeedRotaract(): RotaractItem[] {
+function buildSeedTasks(): TaskItem[] {
+  const now = new Date();
   return [
     {
-      id: 'rac-1',
-      title: 'Blood Donation Camp — Venue & Red Cross Coordination',
-      committee: 'Community',
-      hoursLogged: 4.5,
-      status: 'upcoming',
+      id: 'seed-uni-1',
+      title: 'Submit OS Process Scheduling Lab Report',
+      realm: 'university',
+      energy: 'deep',
+      dueAt: addHours(now, 4).toISOString(),
+      reminderOffsetsMin: [180, 30],
+      completed: false,
+      completedAt: null,
+      createdAt: now.toISOString(),
+      parentId: 'mod-cs301',
+      taskType: 'Lab',
+      weightPct: 15,
+      courseOrClient: 'CS301 · Operating Systems',
+      subtasks: [
+        { id: 'st-1', title: 'Export Gantt chart screenshots', done: true },
+        { id: 'st-2', title: 'Write Round Robin vs SJF analysis', done: false },
+        { id: 'st-3', title: 'Upload PDF to LMS before cutoff', done: false },
+      ],
+      xp: 60,
     },
     {
-      id: 'rac-2',
-      title: 'Installation Ceremony Aftermovie Reel',
-      committee: 'PR & Media',
-      hoursLogged: 3,
-      status: 'done',
+      id: 'seed-uni-2',
+      title: 'UML Microservices Diagram & ADR Doc',
+      realm: 'university',
+      energy: 'deep',
+      dueAt: addDays(now, 2).toISOString(),
+      reminderOffsetsMin: [1440, 180],
+      completed: false,
+      completedAt: null,
+      createdAt: now.toISOString(),
+      parentId: 'mod-se204',
+      taskType: 'Assignment',
+      weightPct: 20,
+      courseOrClient: 'SE204 · Software Architecture',
+      subtasks: [
+        { id: 'st-2a', title: 'Draft C4 container diagram', done: false },
+        { id: 'st-2b', title: 'Write 2 Architecture Decision Records', done: false },
+      ],
+      xp: 65,
     },
     {
-      id: 'rac-3',
-      title: 'Club Quarterly Budget & Dues Audit',
-      committee: 'Finance',
-      hoursLogged: 2,
-      status: 'upcoming',
+      id: 'seed-rac-1',
+      title: 'Finalize Blood Donation Camp Sponsor Deck',
+      realm: 'rotaract',
+      energy: 'quick',
+      dueAt: addHours(now, 19).toISOString(),
+      reminderOffsetsMin: [1440, 180, 30],
+      completed: false,
+      completedAt: null,
+      createdAt: now.toISOString(),
+      parentId: 'rac-proj-1',
+      taskType: 'Deliverable',
+      courseOrClient: 'Project Pulse — Blood Donation Camp',
+      subtasks: [
+        { id: 'st-4', title: 'Update budget tier slide', done: false },
+        { id: 'st-5', title: 'Send PDF to President for sign-off', done: false },
+      ],
+      xp: 45,
+    },
+    {
+      id: 'seed-dev-1',
+      title: 'Ship Vercel preview & send invoice',
+      realm: 'venture',
+      energy: 'deep',
+      dueAt: addDays(now, 1).toISOString(),
+      reminderOffsetsMin: [1440, 180, 30],
+      completed: false,
+      completedAt: null,
+      createdAt: now.toISOString(),
+      parentId: 'ven-1',
+      taskType: 'Milestone',
+      courseOrClient: 'Apex Studio',
+      amountUsd: 350,
+      subtasks: [
+        { id: 'st-6', title: 'Fix mobile nav Safari overflow', done: false },
+        { id: 'st-7', title: 'Run Lighthouse & deploy main', done: false },
+      ],
+      xp: 80,
     },
   ];
 }
 
 interface AppState {
+  uniModules: UniModule[];
+  rotaractProjects: RotaractProject[];
+  ventures: VentureProject[];
   tasks: TaskItem[];
   shippedLogs: ShippedLog[];
-  ventures: VentureProject[];
-  rotaractItems: RotaractItem[];
   notificationPrefs: NotificationPrefs;
   totalXp: number;
   streakDays: number;
+
+  addUniModule: (input: { code: string; name: string; credits?: number }) => UniModule;
+  addRotaractProject: (input: {
+    name: string;
+    committee: RotaractCommittee;
+    role: string;
+    eventDate?: string | null;
+  }) => RotaractProject;
+  logRotaractHours: (projectId: string, hours: number) => void;
+  toggleRotaractProject: (projectId: string) => void;
+  addVentureProject: (input: Omit<VentureProject, 'id' | 'updatedAt'>) => VentureProject;
+  advanceVentureStage: (projectId: string) => void;
 
   addTask: (input: {
     title: string;
     realm: RealmId;
     energy?: EnergyLevel;
     dueAt?: string | null;
+    parentId?: string;
+    taskType?: string;
+    weightPct?: number;
     courseOrClient?: string;
     amountUsd?: number;
     subtasks?: string[];
@@ -169,10 +221,6 @@ interface AppState {
     durationMin?: number;
   }) => void;
   applyBrainDump: (result: ParsedBrainDumpResult) => { tasksAdded: number; logsAdded: number };
-  addVentureProject: (input: Omit<VentureProject, 'id' | 'updatedAt'>) => void;
-  advanceVentureStage: (projectId: string) => void;
-  addRotaractItem: (input: Omit<RotaractItem, 'id'>) => void;
-  toggleRotaractItem: (itemId: string) => void;
   setNotificationPrefs: (patch: Partial<NotificationPrefs>) => void;
   rescheduleAllReminders: () => Promise<void>;
 }
@@ -182,6 +230,9 @@ const STAGE_ORDER: VentureStage[] = ['lead', 'building', 'review', 'invoiced', '
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
+      uniModules: buildSeedUniModules(),
+      rotaractProjects: buildSeedRotaractProjects(),
+      ventures: buildSeedVentures(),
       tasks: buildSeedTasks(),
       shippedLogs: [
         {
@@ -201,8 +252,6 @@ export const useAppStore = create<AppState>()(
           source: 'manual',
         },
       ],
-      ventures: buildSeedVentures(),
-      rotaractItems: buildSeedRotaract(),
       notificationPrefs: {
         enabled: true,
         morningBriefingHour: 8,
@@ -211,6 +260,74 @@ export const useAppStore = create<AppState>()(
       },
       totalXp: 345,
       streakDays: 4,
+
+      addUniModule: ({ code, name, credits = 3 }) => {
+        const mod: UniModule = {
+          id: uid(),
+          code: code.toUpperCase().trim(),
+          name: name.trim(),
+          credits,
+          createdAt: new Date().toISOString(),
+        };
+        set((s) => ({ uniModules: [mod, ...s.uniModules] }));
+        return mod;
+      },
+
+      addRotaractProject: ({ name, committee, role, eventDate = null }) => {
+        const proj: RotaractProject = {
+          id: uid(),
+          name: name.trim(),
+          committee,
+          role: role.trim() || 'Member',
+          hoursLogged: 0,
+          eventDate,
+          status: 'active',
+        };
+        set((s) => ({ rotaractProjects: [proj, ...s.rotaractProjects] }));
+        return proj;
+      },
+
+      logRotaractHours: (projectId, hours) => {
+        set((s) => ({
+          rotaractProjects: s.rotaractProjects.map((p) =>
+            p.id === projectId
+              ? { ...p, hoursLogged: Number((p.hoursLogged + hours).toFixed(1)) }
+              : p
+          ),
+          totalXp: s.totalXp + Math.round(hours * 10),
+        }));
+      },
+
+      toggleRotaractProject: (projectId) => {
+        set((s) => ({
+          rotaractProjects: s.rotaractProjects.map((p) =>
+            p.id === projectId
+              ? { ...p, status: p.status === 'active' ? 'completed' : 'active' }
+              : p
+          ),
+        }));
+      },
+
+      addVentureProject: (input) => {
+        const project: VentureProject = {
+          ...input,
+          id: uid(),
+          updatedAt: new Date().toISOString(),
+        };
+        set((state) => ({ ventures: [project, ...state.ventures] }));
+        return project;
+      },
+
+      advanceVentureStage: (projectId) => {
+        set((state) => ({
+          ventures: state.ventures.map((v) => {
+            if (v.id !== projectId) return v;
+            const idx = STAGE_ORDER.indexOf(v.stage);
+            const next = STAGE_ORDER[(idx + 1) % STAGE_ORDER.length];
+            return { ...v, stage: next, updatedAt: new Date().toISOString() };
+          }),
+        }));
+      },
 
       addTask: (input) => {
         const energy = input.energy ?? 'quick';
@@ -225,6 +342,9 @@ export const useAppStore = create<AppState>()(
           completed: false,
           completedAt: null,
           createdAt: new Date().toISOString(),
+          parentId: input.parentId,
+          taskType: input.taskType,
+          weightPct: input.weightPct,
           courseOrClient: input.courseOrClient,
           amountUsd: input.amountUsd,
           subtasks: (input.subtasks ?? []).map((t) => ({ id: uid(), title: t, done: false })),
@@ -329,6 +449,8 @@ export const useAppStore = create<AppState>()(
       applyBrainDump: (result) => {
         let tasksAdded = 0;
         let logsAdded = 0;
+        const { uniModules, rotaractProjects, ventures } = get();
+
         for (const item of result.items) {
           if (item.kind === 'shipped') {
             get().addShippedLog({
@@ -339,11 +461,31 @@ export const useAppStore = create<AppState>()(
             });
             logsAdded += 1;
           } else {
+            // Auto-link to existing Module / Project / Client if name matches
+            const tag = (item.courseOrClient || item.title).toLowerCase();
+            let parentId: string | undefined;
+            if (item.realm === 'university') {
+              parentId = uniModules.find(
+                (m) => tag.includes(m.code.toLowerCase()) || tag.includes(m.name.toLowerCase())
+              )?.id;
+            } else if (item.realm === 'rotaract') {
+              parentId = rotaractProjects.find((p) =>
+                tag.includes(p.name.toLowerCase().split(' ')[0])
+              )?.id;
+            } else if (item.realm === 'venture') {
+              parentId = ventures.find((v) =>
+                tag.includes(v.clientName.toLowerCase().split(' ')[0])
+              )?.id;
+            }
+
             get().addTask({
               title: item.title,
               realm: item.realm,
               energy: item.energy,
               dueAt: item.dueAt,
+              parentId,
+              taskType: item.taskType,
+              weightPct: item.weightPct,
               courseOrClient: item.courseOrClient,
               amountUsd: item.amountUsd,
               subtasks: item.subtasks,
@@ -353,39 +495,6 @@ export const useAppStore = create<AppState>()(
           }
         }
         return { tasksAdded, logsAdded };
-      },
-
-      addVentureProject: (input) => {
-        const project: VentureProject = {
-          ...input,
-          id: uid(),
-          updatedAt: new Date().toISOString(),
-        };
-        set((state) => ({ ventures: [project, ...state.ventures] }));
-      },
-
-      advanceVentureStage: (projectId) => {
-        set((state) => ({
-          ventures: state.ventures.map((v) => {
-            if (v.id !== projectId) return v;
-            const idx = STAGE_ORDER.indexOf(v.stage);
-            const next = STAGE_ORDER[(idx + 1) % STAGE_ORDER.length];
-            return { ...v, stage: next, updatedAt: new Date().toISOString() };
-          }),
-        }));
-      },
-
-      addRotaractItem: (input) => {
-        const item: RotaractItem = { ...input, id: uid() };
-        set((state) => ({ rotaractItems: [item, ...state.rotaractItems] }));
-      },
-
-      toggleRotaractItem: (itemId) => {
-        set((state) => ({
-          rotaractItems: state.rotaractItems.map((r) =>
-            r.id === itemId ? { ...r, status: r.status === 'done' ? 'upcoming' : 'done' } : r
-          ),
-        }));
       },
 
       setNotificationPrefs: (patch) => {
@@ -405,13 +514,14 @@ export const useAppStore = create<AppState>()(
       },
     }),
     {
-      name: 'pulseos-storage-v1',
+      name: 'pulseos-storage-v2',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
+        uniModules: state.uniModules,
+        rotaractProjects: state.rotaractProjects,
+        ventures: state.ventures,
         tasks: state.tasks,
         shippedLogs: state.shippedLogs,
-        ventures: state.ventures,
-        rotaractItems: state.rotaractItems,
         notificationPrefs: state.notificationPrefs,
         totalXp: state.totalXp,
         streakDays: state.streakDays,

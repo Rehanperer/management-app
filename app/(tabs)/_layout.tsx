@@ -1,6 +1,6 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { Layers, Radar, ScrollText } from 'lucide-react-native';
+import { CalendarDays, Flame, Layers, Radar, ScrollText } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS } from '../../src/theme/tokens';
 
 export default function TabsLayout() {
@@ -20,8 +20,8 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: COLORS.inkSubtle,
         tabBarLabelStyle: {
           fontFamily: FONTS.monoBold,
-          fontSize: 10,
-          letterSpacing: 0.6,
+          fontSize: 9.5,
+          letterSpacing: 0.5,
         },
       }}
     >
@@ -29,21 +29,35 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'COMMAND',
-          tabBarIcon: ({ color, size }) => <Radar size={size - 2} color={color} />,
+          tabBarIcon: ({ color, size }) => <Radar size={size - 3} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="calendar"
+        options={{
+          title: 'CALENDAR',
+          tabBarIcon: ({ color, size }) => <CalendarDays size={size - 3} color={color} />,
         }}
       />
       <Tabs.Screen
         name="realms"
         options={{
           title: 'REALMS',
-          tabBarIcon: ({ color, size }) => <Layers size={size - 2} color={color} />,
+          tabBarIcon: ({ color, size }) => <Layers size={size - 3} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="focus"
+        options={{
+          title: 'FOCUS',
+          tabBarIcon: ({ color, size }) => <Flame size={size - 3} color={color} />,
         }}
       />
       <Tabs.Screen
         name="logbook"
         options={{
           title: 'LOGBOOK',
-          tabBarIcon: ({ color, size }) => <ScrollText size={size - 2} color={color} />,
+          tabBarIcon: ({ color, size }) => <ScrollText size={size - 3} color={color} />,
         }}
       />
     </Tabs>

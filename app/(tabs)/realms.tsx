@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -10,27 +11,55 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowRight, Check, Sparkles } from 'lucide-react-native';
-import { COLORS, FONTS, REALMS } from '../../src/theme/tokens';
+import { addDays } from 'date-fns';
+import { ArrowRight, Check, Clock, Plus, Sparkles, X } from 'lucide-react-native';
+import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
+import type { RotaractCommittee } from '../../src/types/models';
 import { runAIBriefing } from '../../src/utils/aiClient';
+import { formatCountdown } from '../../src/utils/time';
+import { FadeSlideIn, SpringPressable } from '../../src/components/AnimatedPrimitives';
 
 type WorkspaceTab = 'university' | 'rotaract' | 'venture';
 
 export default function RealmsScreen() {
   const [tab, setTab] = useState<WorkspaceTab>('university');
 
-  const tasks = useAppStore((s) => s.tasks);
+  const uniModules = useAppStore((s) => s.uniModules);
+  const rotaractProjects = useAppStore((s) => s.rotaractProjects);
   const ventures = useAppStore((s) => s.ventures);
-  const rotaractItems = useAppStore((s) => s.rotaractItems);
+  const tasks = useAppStore((s) => s.tasks);
+
+  const addUniModule = useAppStore((s) => s.addUniModule);
+  const addRotaractProject = useAppStore((s) => s.addRotaractProject);
+  const logRotaractHours = useAppStore((s) => s.logRotaractHours);
+  const addVentureProject = useAppStore((s) => s.addVentureProject);
   const advanceVentureStage = useAppStore((s) => s.advanceVentureStage);
-  const toggleRotaractItem = useAppStore((s) => s.toggleRotaractItem);
   const addTask = useAppStore((s) => s.addTask);
+  const toggleTask = useAppStore((s) => s.toggleTask);
 
   // AI Tool States
   const [aiInput, setAiInput] = useState('');
   const [aiOutput, setAiOutput] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+
+  // Modal: New Parent Container (Module / Rotaract Project / Venture Client)
+  const [parentModalOpen, setParentModalOpen] = useState(false);
+  const [pField1, setPField1] = useState(''); // Code | Project Name | Client Name
+  const [pField2, setPField2] = useState(''); // Name | Role | Project Name
+  const [pField3, setPField3] = useState(''); // Credits | _ | Value USD
+  const [pCommittee, setPCommittee] = useState<RotaractCommittee>('Community');
+
+  // Modal: New Child Task under a specific Module / Project / Client
+  const [childTarget, setChildTarget] = useState<{
+    realm: RealmId;
+    parentId: string;
+    parentLabel: string;
+  } | null>(null);
+  const [cTitle, setCTitle] = useState('');
+  const [cType, setCType] = useState('Assignment');
+  const [cWeight, setCWeight] = useState('15');
+  const [cDays, setCDays] = useState('3');
 
   const handleRunTool = async () => {
     if (!aiInput.trim() || aiLoading) return;
@@ -52,8 +81,59 @@ export default function RealmsScreen() {
     }
   };
 
-  const uniTasks = tasks.filter((t) => t.realm === 'university' && !t.completed);
-  const totalRacHours = rotaractItems.reduce((acc, r) => acc + r.hoursLogged, 0);
+  const handleCreateParent = () => {
+    if (!pField1.trim()) return;
+    if (tab === 'university') {
+      addUniModule({
+        code: pField1,
+        name: pField2 || 'Course Module',
+        credits: Number(pField3) || 3,
+      });
+    } else if (tab === 'rotaract') {
+      addRotaractProject({
+        name: pField1,
+        committee: pCommittee,
+        role: pField2 || 'Coordinator',
+        eventDate: addDays(new Date(), 7).toISOString(),
+      });
+    } else {
+      addVentureProject({
+        clientName: pField1,
+        projectName: pField2 || 'Web Build',
+        stage: 'lead',
+        valueUsd: Number(pField3) || 300,
+        nextMilestone: 'Kickoff',
+      });
+    }
+    setPField1('');
+    setPField2('');
+    setPField3('');
+    setParentModalOpen(false);
+  };
+
+  const handleCreateChildTask = () => {
+    if (!childTarget || !cTitle.trim()) return;
+    const daysNum = Number(cDays);
+    const dueAt = !Number.isNaN(daysNum) && daysNum > 0
+      ? addDays(new Date(), daysNum).toISOString()
+      : null;
+
+    addTask({
+      title: cTitle.trim(),
+      realm: childTarget.realm,
+      energy: 'deep',
+      parentId: childTarget.parentId,
+      courseOrClient: childTarget.parentLabel,
+      taskType: cType,
+      weightPct: childTarget.realm === 'university' ? Number(cWeight) || undefined : undefined,
+      dueAt,
+    });
+    setCTitle('');
+    setChildTarget(null);
+  };
+
+  const activeMeta = REALMS[tab];
+  const totalRacHours = rotaractProjects.reduce((acc, r) => acc + r.hoursLogged, 0);
   const pipelineUsd = ventures
     .filter((v) => v.stage !== 'paid')
     .reduce((acc, v) => acc + v.valueUsd, 0);
@@ -61,17 +141,31 @@ export default function RealmsScreen() {
     .filter((v) => v.stage === 'paid')
     .reduce((acc, v) => acc + v.valueUsd, 0);
 
-  const activeMeta = REALMS[tab];
-
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.container}>
-          <Text style={styles.kicker}>DOMAIN WORKSPACES</Text>
-          <Text style={styles.pageTitle}>Realms</Text>
+          <FadeSlideIn delay={0}>
+            <View style={styles.topHeader}>
+              <View>
+                <Text style={styles.kicker}>HIERARCHICAL WORKSPACES</Text>
+                <Text style={styles.pageTitle}>Realms</Text>
+              </View>
+              <SpringPressable
+                onPress={() => setParentModalOpen(true)}
+                style={[styles.newParentBtn, { backgroundColor: activeMeta.accent }]}
+              >
+                <Plus size={14} color={COLORS.bg} />
+                <Text style={styles.newParentText}>
+                  {tab === 'university'
+                    ? 'MODULE'
+                    : tab === 'rotaract'
+                      ? 'PROJECT'
+                      : 'CLIENT'}
+                </Text>
+              </SpringPressable>
+            </View>
+          </FadeSlideIn>
 
           {/* Segmented Switcher */}
           <View style={styles.tabRow}>
@@ -79,7 +173,7 @@ export default function RealmsScreen() {
               const meta = REALMS[id];
               const active = tab === id;
               return (
-                <Pressable
+                <SpringPressable
                   key={id}
                   onPress={() => {
                     setTab(id);
@@ -95,80 +189,206 @@ export default function RealmsScreen() {
                   <Text style={[styles.tabLabel, active && { color: meta.accent }]}>
                     {meta.label}
                   </Text>
-                </Pressable>
+                </SpringPressable>
               );
             })}
           </View>
 
-          {/* UNIVERSITY WORKSPACE */}
+          {/* UNIVERSITY: MODULES -> ASSIGNMENTS */}
           {tab === 'university' && (
-            <View style={styles.section}>
-              <View style={styles.statBanner}>
-                <Text style={[styles.statBig, { color: activeMeta.accent }]}>
-                  {uniTasks.length}
-                </Text>
-                <Text style={styles.statDesc}>Active assignments, labs & exam prep items</Text>
-              </View>
+            <FadeSlideIn delay={40} style={styles.section}>
+              {uniModules.map((mod) => {
+                const modTasks = tasks.filter(
+                  (t) =>
+                    t.realm === 'university' &&
+                    (t.parentId === mod.id ||
+                      t.courseOrClient?.toLowerCase().includes(mod.code.toLowerCase()))
+                );
+                const doneCount = modTasks.filter((t) => t.completed).length;
 
-              {uniTasks.map((t) => (
-                <View key={t.id} style={styles.itemCard}>
-                  <Text style={styles.itemTitle}>{t.title}</Text>
-                  {t.courseOrClient && (
-                    <Text style={styles.itemSub}>{t.courseOrClient}</Text>
-                  )}
-                </View>
-              ))}
-            </View>
+                return (
+                  <View key={mod.id} style={styles.hierarchyCard}>
+                    <View style={styles.cardHeader}>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.codeRow}>
+                          <Text style={[styles.codeBadge, { color: activeMeta.accent, borderColor: activeMeta.border }]}>
+                            {mod.code}
+                          </Text>
+                          <Text style={styles.creditText}>{mod.credits} CREDITS</Text>
+                        </View>
+                        <Text style={styles.cardTitle}>{mod.name}</Text>
+                      </View>
+                      <SpringPressable
+                        onPress={() => {
+                          setCType('Assignment');
+                          setChildTarget({
+                            realm: 'university',
+                            parentId: mod.id,
+                            parentLabel: `${mod.code} · ${mod.name}`,
+                          });
+                        }}
+                        style={styles.addChildBtn}
+                      >
+                        <Plus size={13} color={activeMeta.accent} />
+                        <Text style={[styles.addChildText, { color: activeMeta.accent }]}>Task</Text>
+                      </SpringPressable>
+                    </View>
+
+                    {modTasks.length === 0 ? (
+                      <Text style={styles.emptyChild}>No assignments logged under {mod.code} yet.</Text>
+                    ) : (
+                      <View style={styles.childList}>
+                        {modTasks.map((t) => {
+                          const cd = formatCountdown(t.dueAt);
+                          return (
+                            <SpringPressable
+                              key={t.id}
+                              onPress={() => toggleTask(t.id)}
+                              style={styles.childRow}
+                            >
+                              <View
+                                style={[
+                                  styles.checkBox,
+                                  t.completed && {
+                                    backgroundColor: activeMeta.accent,
+                                    borderColor: activeMeta.accent,
+                                  },
+                                ]}
+                              >
+                                {t.completed && <Check size={11} color={COLORS.bg} strokeWidth={3} />}
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text
+                                  style={[
+                                    styles.childTitle,
+                                    t.completed && styles.strikethrough,
+                                  ]}
+                                >
+                                  {t.title}
+                                </Text>
+                                <Text style={styles.childMeta}>
+                                  {t.taskType ?? 'Task'}
+                                  {t.weightPct ? ` · ${t.weightPct}% weight` : ''} · {cd.label}
+                                </Text>
+                              </View>
+                            </SpringPressable>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    <Text style={styles.progressFoot}>
+                      {doneCount}/{modTasks.length} completed
+                    </Text>
+                  </View>
+                );
+              })}
+            </FadeSlideIn>
           )}
 
-          {/* ROTARACT WORKSPACE */}
+          {/* ROTARACT: PROJECTS -> DELIVERABLES & HOURS */}
           {tab === 'rotaract' && (
-            <View style={styles.section}>
+            <FadeSlideIn delay={40} style={styles.section}>
               <View style={styles.statBanner}>
                 <Text style={[styles.statBig, { color: activeMeta.accent }]}>
                   {totalRacHours.toFixed(1)}h
                 </Text>
-                <Text style={styles.statDesc}>Service & committee hours tracked</Text>
+                <Text style={styles.statDesc}>
+                  Total service & committee hours across {rotaractProjects.length} projects
+                </Text>
               </View>
 
-              {rotaractItems.map((item) => (
-                <Pressable
-                  key={item.id}
-                  onPress={() => toggleRotaractItem(item.id)}
-                  style={styles.itemCardRow}
-                >
-                  <View
-                    style={[
-                      styles.checkCircle,
-                      item.status === 'done' && {
-                        backgroundColor: activeMeta.accent,
-                        borderColor: activeMeta.accent,
-                      },
-                    ]}
-                  >
-                    {item.status === 'done' && <Check size={12} color={COLORS.bg} />}
+              {rotaractProjects.map((proj) => {
+                const projTasks = tasks.filter(
+                  (t) => t.realm === 'rotaract' && t.parentId === proj.id
+                );
+                return (
+                  <View key={proj.id} style={styles.hierarchyCard}>
+                    <View style={styles.cardHeader}>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.codeRow}>
+                          <Text style={[styles.codeBadge, { color: activeMeta.accent, borderColor: activeMeta.border }]}>
+                            {proj.committee.toUpperCase()}
+                          </Text>
+                          <Text style={styles.creditText}>{proj.role}</Text>
+                        </View>
+                        <Text style={styles.cardTitle}>{proj.name}</Text>
+                      </View>
+
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <SpringPressable
+                          onPress={() => logRotaractHours(proj.id, 1)}
+                          style={styles.hourBtn}
+                        >
+                          <Clock size={12} color={activeMeta.accent} />
+                          <Text style={[styles.addChildText, { color: activeMeta.accent }]}>
+                            +1h ({proj.hoursLogged}h)
+                          </Text>
+                        </SpringPressable>
+
+                        <SpringPressable
+                          onPress={() => {
+                            setCType('Deliverable');
+                            setChildTarget({
+                              realm: 'rotaract',
+                              parentId: proj.id,
+                              parentLabel: proj.name,
+                            });
+                          }}
+                          style={styles.addChildBtn}
+                        >
+                          <Plus size={13} color={activeMeta.accent} />
+                        </SpringPressable>
+                      </View>
+                    </View>
+
+                    {projTasks.length === 0 ? (
+                      <Text style={styles.emptyChild}>No deliverables under this project yet.</Text>
+                    ) : (
+                      <View style={styles.childList}>
+                        {projTasks.map((t) => (
+                          <SpringPressable
+                            key={t.id}
+                            onPress={() => toggleTask(t.id)}
+                            style={styles.childRow}
+                          >
+                            <View
+                              style={[
+                                styles.checkBox,
+                                t.completed && {
+                                  backgroundColor: activeMeta.accent,
+                                  borderColor: activeMeta.accent,
+                                },
+                              ]}
+                            >
+                              {t.completed && <Check size={11} color={COLORS.bg} strokeWidth={3} />}
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  styles.childTitle,
+                                  t.completed && styles.strikethrough,
+                                ]}
+                              >
+                                {t.title}
+                              </Text>
+                              <Text style={styles.childMeta}>
+                                {formatCountdown(t.dueAt).label}
+                              </Text>
+                            </View>
+                          </SpringPressable>
+                        ))}
+                      </View>
+                    )}
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[
-                        styles.itemTitle,
-                        item.status === 'done' && styles.strikethrough,
-                      ]}
-                    >
-                      {item.title}
-                    </Text>
-                    <Text style={styles.itemSub}>
-                      {item.committee} · {item.hoursLogged}h
-                    </Text>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
+                );
+              })}
+            </FadeSlideIn>
           )}
 
-          {/* WEB VENTURE WORKSPACE */}
+          {/* WEB VENTURE: CLIENT PROJECTS -> MILESTONES */}
           {tab === 'venture' && (
-            <View style={styles.section}>
+            <FadeSlideIn delay={40} style={styles.section}>
               <View style={styles.ventureStats}>
                 <View style={styles.statBox}>
                   <Text style={[styles.statBig, { color: activeMeta.accent }]}>
@@ -182,33 +402,94 @@ export default function RealmsScreen() {
                 </View>
               </View>
 
-              {ventures.map((v) => (
-                <View key={v.id} style={styles.itemCard}>
-                  <View style={styles.ventureTop}>
-                    <View>
-                      <Text style={styles.itemTitle}>{v.clientName}</Text>
-                      <Text style={styles.itemSub}>{v.projectName}</Text>
-                    </View>
-                    <Text style={[styles.moneyBadge, { color: activeMeta.accent }]}>
-                      ${v.valueUsd}
-                    </Text>
-                  </View>
-
-                  <View style={styles.ventureBottom}>
-                    <Text style={styles.milestoneText}>{v.nextMilestone ?? 'In progress'}</Text>
-                    <Pressable
-                      onPress={() => advanceVentureStage(v.id)}
-                      style={[styles.stagePill, { borderColor: activeMeta.border }]}
-                    >
-                      <Text style={[styles.stageText, { color: activeMeta.accent }]}>
-                        {v.stage.toUpperCase()}
+              {ventures.map((v) => {
+                const vTasks = tasks.filter(
+                  (t) =>
+                    t.realm === 'venture' &&
+                    (t.parentId === v.id ||
+                      t.courseOrClient?.toLowerCase().includes(v.clientName.toLowerCase()))
+                );
+                return (
+                  <View key={v.id} style={styles.hierarchyCard}>
+                    <View style={styles.cardHeader}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.cardTitle}>{v.clientName}</Text>
+                        <Text style={styles.creditText}>{v.projectName}</Text>
+                      </View>
+                      <Text style={[styles.moneyBadge, { color: activeMeta.accent }]}>
+                        ${v.valueUsd}
                       </Text>
-                      <ArrowRight size={11} color={activeMeta.accent} />
-                    </Pressable>
+                    </View>
+
+                    <View style={styles.ventureBar}>
+                      <SpringPressable
+                        onPress={() => advanceVentureStage(v.id)}
+                        style={[styles.stagePill, { borderColor: activeMeta.border }]}
+                      >
+                        <Text style={[styles.stageText, { color: activeMeta.accent }]}>
+                          STAGE: {v.stage.toUpperCase()}
+                        </Text>
+                        <ArrowRight size={11} color={activeMeta.accent} />
+                      </SpringPressable>
+
+                      <SpringPressable
+                        onPress={() => {
+                          setCType('Milestone');
+                          setChildTarget({
+                            realm: 'venture',
+                            parentId: v.id,
+                            parentLabel: v.clientName,
+                          });
+                        }}
+                        style={styles.addChildBtn}
+                      >
+                        <Plus size={13} color={activeMeta.accent} />
+                        <Text style={[styles.addChildText, { color: activeMeta.accent }]}>
+                          Milestone
+                        </Text>
+                      </SpringPressable>
+                    </View>
+
+                    {vTasks.length > 0 && (
+                      <View style={styles.childList}>
+                        {vTasks.map((t) => (
+                          <SpringPressable
+                            key={t.id}
+                            onPress={() => toggleTask(t.id)}
+                            style={styles.childRow}
+                          >
+                            <View
+                              style={[
+                                styles.checkBox,
+                                t.completed && {
+                                  backgroundColor: activeMeta.accent,
+                                  borderColor: activeMeta.accent,
+                                },
+                              ]}
+                            >
+                              {t.completed && <Check size={11} color={COLORS.bg} strokeWidth={3} />}
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text
+                                style={[
+                                  styles.childTitle,
+                                  t.completed && styles.strikethrough,
+                                ]}
+                              >
+                                {t.title}
+                              </Text>
+                              <Text style={styles.childMeta}>
+                                {formatCountdown(t.dueAt).label}
+                              </Text>
+                            </View>
+                          </SpringPressable>
+                        ))}
+                      </View>
+                    )}
                   </View>
-                </View>
-              ))}
-            </View>
+                );
+              })}
+            </FadeSlideIn>
           )}
 
           {/* CONTEXTUAL GROQ AI TOOL */}
@@ -240,7 +521,7 @@ export default function RealmsScreen() {
             />
 
             <View style={styles.aiActions}>
-              <Pressable
+              <SpringPressable
                 onPress={handleRunTool}
                 disabled={aiLoading || !aiInput.trim()}
                 style={[styles.aiBtn, { backgroundColor: activeMeta.accent }]}
@@ -250,28 +531,7 @@ export default function RealmsScreen() {
                 ) : (
                   <Text style={styles.aiBtnText}>RUN GROQ AI</Text>
                 )}
-              </Pressable>
-
-              {aiOutput && tab === 'university' && (
-                <Pressable
-                  onPress={() => {
-                    addTask({
-                      title: aiInput.trim().slice(0, 60),
-                      realm: 'university',
-                      energy: 'deep',
-                      subtasks: aiOutput
-                        .split('\n')
-                        .map((l) => l.replace(/^[-•*\d.)\s]+/, '').trim())
-                        .filter(Boolean)
-                        .slice(0, 5),
-                    });
-                    setAiOutput('Added as a University task with milestones in your Command Center!');
-                  }}
-                  style={styles.importBtn}
-                >
-                  <Text style={styles.importBtnText}>+ Save to Queue</Text>
-                </Pressable>
-              )}
+              </SpringPressable>
             </View>
 
             {aiOutput && (
@@ -282,6 +542,148 @@ export default function RealmsScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Modal: Create Module / Rotaract Project / Venture Client */}
+      <Modal visible={parentModalOpen} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalTop}>
+              <Text style={styles.modalTitle}>
+                New {tab === 'university' ? 'Module' : tab === 'rotaract' ? 'Rotaract Project' : 'Client Project'}
+              </Text>
+              <Pressable onPress={() => setParentModalOpen(false)}>
+                <X size={20} color={COLORS.inkMuted} />
+              </Pressable>
+            </View>
+
+            <TextInput
+              value={pField1}
+              onChangeText={setPField1}
+              placeholder={
+                tab === 'university'
+                  ? 'Module Code (e.g. CS305)'
+                  : tab === 'rotaract'
+                    ? 'Project Name (e.g. Project Green)'
+                    : 'Client Name (e.g. Nova Cafe)'
+              }
+              placeholderTextColor={COLORS.inkSubtle}
+              style={styles.modalInput}
+            />
+            <TextInput
+              value={pField2}
+              onChangeText={setPField2}
+              placeholder={
+                tab === 'university'
+                  ? 'Module Name (e.g. Computer Networks)'
+                  : tab === 'rotaract'
+                    ? 'Your Role (e.g. Project Chair)'
+                    : 'Project Scope (e.g. Next.js Booking Site)'
+              }
+              placeholderTextColor={COLORS.inkSubtle}
+              style={styles.modalInput}
+            />
+
+            {tab === 'rotaract' ? (
+              <View style={styles.chipGroup}>
+                {(['Community', 'Club Service', 'PR & Media', 'Finance', 'Professional'] as RotaractCommittee[]).map(
+                  (c) => (
+                    <Pressable
+                      key={c}
+                      onPress={() => setPCommittee(c)}
+                      style={[styles.selectChip, pCommittee === c && styles.selectChipActive]}
+                    >
+                      <Text style={styles.selectChipText}>{c}</Text>
+                    </Pressable>
+                  )
+                )}
+              </View>
+            ) : (
+              <TextInput
+                value={pField3}
+                onChangeText={setPField3}
+                keyboardType="numeric"
+                placeholder={tab === 'university' ? 'Credits (e.g. 4)' : 'Project Value USD (e.g. 450)'}
+                placeholderTextColor={COLORS.inkSubtle}
+                style={styles.modalInput}
+              />
+            )}
+
+            <SpringPressable
+              onPress={handleCreateParent}
+              style={[styles.createBtn, { backgroundColor: activeMeta.accent }]}
+            >
+              <Text style={styles.createBtnText}>CREATE</Text>
+            </SpringPressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal: Add Child Task / Assignment / Deliverable */}
+      <Modal visible={Boolean(childTarget)} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalTop}>
+              <Text style={styles.modalTitle}>Add to {childTarget?.parentLabel}</Text>
+              <Pressable onPress={() => setChildTarget(null)}>
+                <X size={20} color={COLORS.inkMuted} />
+              </Pressable>
+            </View>
+
+            <TextInput
+              value={cTitle}
+              onChangeText={setCTitle}
+              placeholder="Assignment / deliverable title..."
+              placeholderTextColor={COLORS.inkSubtle}
+              style={styles.modalInput}
+            />
+
+            <View style={styles.chipGroup}>
+              {(childTarget?.realm === 'university'
+                ? ['Assignment', 'Lab', 'Exam', 'Quiz']
+                : childTarget?.realm === 'rotaract'
+                  ? ['Deliverable', 'Meeting', 'PR Post', 'Sponsor']
+                  : ['Milestone', 'Bugfix', 'Deploy', 'Invoice']
+              ).map((tp) => (
+                <Pressable
+                  key={tp}
+                  onPress={() => setCType(tp)}
+                  style={[styles.selectChip, cType === tp && styles.selectChipActive]}
+                >
+                  <Text style={styles.selectChipText}>{tp}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {childTarget?.realm === 'university' && (
+                <TextInput
+                  value={cWeight}
+                  onChangeText={setCWeight}
+                  keyboardType="numeric"
+                  placeholder="Weight %"
+                  placeholderTextColor={COLORS.inkSubtle}
+                  style={[styles.modalInput, { flex: 1 }]}
+                />
+              )}
+              <TextInput
+                value={cDays}
+                onChangeText={setCDays}
+                keyboardType="numeric"
+                placeholder="Due in days (e.g. 3)"
+                placeholderTextColor={COLORS.inkSubtle}
+                style={[styles.modalInput, { flex: 1 }]}
+              />
+            </View>
+
+            <SpringPressable
+              onPress={handleCreateChildTask}
+              style={[styles.createBtn, { backgroundColor: activeMeta.accent }]}
+            >
+              <Text style={styles.createBtnText}>ADD TO {childTarget?.realm.toUpperCase()}</Text>
+            </SpringPressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -299,6 +701,11 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     gap: 14,
   },
+  topHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   kicker: {
     fontFamily: FONTS.monoBold,
     fontSize: 10,
@@ -309,7 +716,19 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.displayExtra,
     fontSize: 28,
     color: COLORS.ink,
-    marginTop: -8,
+  },
+  newParentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  newParentText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 11,
+    color: COLORS.bg,
   },
   tabRow: {
     flexDirection: 'row',
@@ -338,7 +757,116 @@ const styles = StyleSheet.create({
     color: COLORS.inkMuted,
   },
   section: {
+    gap: 12,
+  },
+  hierarchyCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
     gap: 10,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  codeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  codeBadge: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+    borderWidth: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  creditText: {
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  cardTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 17,
+    color: COLORS.ink,
+  },
+  addChildBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  hourBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  addChildText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10.5,
+  },
+  emptyChild: {
+    fontFamily: FONTS.body,
+    fontSize: 12.5,
+    color: COLORS.inkSubtle,
+  },
+  childList: {
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 10,
+  },
+  childRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  checkBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderBright,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  childTitle: {
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 13.5,
+    color: COLORS.ink,
+  },
+  strikethrough: {
+    textDecorationLine: 'line-through',
+    color: COLORS.inkMuted,
+  },
+  childMeta: {
+    fontFamily: FONTS.mono,
+    fontSize: 10.5,
+    color: COLORS.inkMuted,
+  },
+  progressFoot: {
+    fontFamily: FONTS.mono,
+    fontSize: 10.5,
+    color: COLORS.inkSubtle,
+    textAlign: 'right',
   },
   statBanner: {
     flexDirection: 'row',
@@ -373,80 +901,28 @@ const styles = StyleSheet.create({
     color: COLORS.inkMuted,
     flex: 1,
   },
-  itemCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 14,
-    gap: 6,
-  },
-  itemCardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 14,
-  },
-  checkCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: COLORS.borderBright,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemTitle: {
-    fontFamily: FONTS.bodyBold,
-    fontSize: 14.5,
-    color: COLORS.ink,
-  },
-  strikethrough: {
-    textDecorationLine: 'line-through',
-    color: COLORS.inkMuted,
-  },
-  itemSub: {
-    fontFamily: FONTS.mono,
-    fontSize: 11,
-    color: COLORS.inkMuted,
-  },
-  ventureTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
   moneyBadge: {
     fontFamily: FONTS.monoBold,
-    fontSize: 16,
+    fontSize: 18,
   },
-  ventureBottom: {
+  ventureBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 6,
-  },
-  milestoneText: {
-    fontFamily: FONTS.body,
-    fontSize: 12,
-    color: COLORS.inkMuted,
   },
   stagePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderRadius: 8,
     borderWidth: 1,
     backgroundColor: COLORS.bg,
   },
   stageText: {
     fontFamily: FONTS.monoBold,
-    fontSize: 10,
+    fontSize: 10.5,
   },
   aiBox: {
     backgroundColor: COLORS.surface,
@@ -454,7 +930,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
     gap: 10,
-    marginTop: 4,
   },
   aiHeader: {
     flexDirection: 'row',
@@ -481,7 +956,6 @@ const styles = StyleSheet.create({
   aiActions: {
     flexDirection: 'row',
     gap: 10,
-    alignItems: 'center',
   },
   aiBtn: {
     paddingHorizontal: 16,
@@ -493,19 +967,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.bg,
     letterSpacing: 0.6,
-  },
-  importBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.borderBright,
-    backgroundColor: COLORS.bg,
-  },
-  importBtnText: {
-    fontFamily: FONTS.monoBold,
-    fontSize: 11,
-    color: COLORS.ink,
   },
   aiResult: {
     backgroundColor: COLORS.bg,
@@ -519,5 +980,74 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.ink,
     lineHeight: 20,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 13, 16, 0.85)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1,
+    borderColor: COLORS.borderBright,
+    padding: 20,
+    gap: 12,
+  },
+  modalTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  modalTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 19,
+    color: COLORS.ink,
+    flex: 1,
+  },
+  modalInput: {
+    backgroundColor: COLORS.bg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 12,
+    fontFamily: FONTS.body,
+    fontSize: 14,
+    color: COLORS.ink,
+  },
+  chipGroup: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  selectChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  selectChipActive: {
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.surfaceElevated,
+  },
+  selectChipText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 11,
+    color: COLORS.ink,
+  },
+  createBtn: {
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  createBtnText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 12,
+    color: COLORS.bg,
+    letterSpacing: 0.8,
   },
 });
