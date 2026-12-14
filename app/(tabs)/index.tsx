@@ -11,11 +11,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { addDays, addHours, format } from 'date-fns';
-import { Bell, BellRing, Feather, Flame, Plus, Search, Sparkles, X, Zap } from 'lucide-react-native';
+import { addDays, addHours, format, isSameDay } from 'date-fns';
+import { AlertTriangle, Bell, BellRing, Feather, Flame, Layers, Plus, Search, Sparkles, X, Zap } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
-import type { EnergyLevel, TaskItem } from '../../src/types/models';
+import type { EnergyLevel, MoodEnergy, TaskItem } from '../../src/types/models';
 import { BalanceRings } from '../../src/components/BalanceRings';
 import { BrainDumpBar } from '../../src/components/BrainDumpBar';
 import { TaskCard } from '../../src/components/TaskCard';
@@ -37,6 +37,8 @@ export default function CommandCenterScreen() {
   const shippedLogs = useAppStore((s) => s.shippedLogs);
   const totalXp = useAppStore((s) => s.totalXp);
   const streakDays = useAppStore((s) => s.streakDays);
+  const moodEnergy = useAppStore((s) => s.moodEnergy);
+  const setMoodEnergy = useAppStore((s) => s.setMoodEnergy);
 
   const toggleTask = useAppStore((s) => s.toggleTask);
   const snoozeTask = useAppStore((s) => s.snoozeTask);
@@ -48,6 +50,7 @@ export default function CommandCenterScreen() {
 
   const [nowMs, setNowMs] = useState(Date.now());
   const [filter, setFilter] = useState<EnergyFilter>('all');
+  const [topThreeOnly, setTopThreeOnly] = useState(false);
   const [focusTask, setFocusTask] = useState<TaskItem | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState<{ label: string; xp?: number; accent?: string } | null>(null);
@@ -137,14 +140,45 @@ export default function CommandCenterScreen() {
     });
 
     matching.sort((a, b) => {
+      if (moodEnergy === 'high') {
+        if (a.energy === 'deep' && b.energy !== 'deep') return -1;
+        if (b.energy === 'deep' && a.energy !== 'deep') return 1;
+      } else if (moodEnergy === 'drained') {
+        if (a.energy !== 'deep' && b.energy === 'deep') return -1;
+        if (b.energy !== 'deep' && a.energy === 'deep') return 1;
+      }
       if (!a.dueAt && !b.dueAt) return 0;
       if (!a.dueAt) return 1;
       if (!b.dueAt) return -1;
       return new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime();
     });
 
+    if (topThreeOnly) {
+      return matching.slice(0, 3);
+    }
+
     return [...matching, ...done];
-  }, [tasks, filter, nowMs]);
+  }, [tasks, filter, nowMs, moodEnergy, topThreeOnly]);
+
+  const conflictDays = useMemo(() => {
+    const active = tasks.filter((t) => !t.completed && t.dueAt);
+    const uniDays = active.filter((t) => t.realm === 'university');
+    const conflicts: string[] = [];
+    for (const u of uniDays) {
+      const uDate = new Date(u.dueAt!);
+      const overlap = active.find(
+        (other) =>
+          other.realm !== 'university' &&
+          other.realm !== 'personal' &&
+          isSameDay(new Date(other.dueAt!), uDate)
+      );
+      if (overlap) {
+        const label = format(uDate, 'MMM d');
+        if (!conflicts.includes(label)) conflicts.push(label);
+      }
+    }
+    return conflicts;
+  }, [tasks]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -233,6 +267,51 @@ export default function CommandCenterScreen() {
                 Prioritized summary of your Uni, Rotaract & Venture tasks.
               </Text>
             )}
+          </View>
+
+          {/* Smart Conflict Detector Banner */}
+          {conflictDays.length > 0 && (
+            <View style={styles.conflictBanner}>
+              <AlertTriangle size={14} color={COLORS.spark} />
+              <Text style={styles.conflictText}>
+                Heavy overlap on {conflictDays.join(', ')} (Uni + Rotaract/Venture)
+              </Text>
+            </View>
+          )}
+
+          {/* Mood / Energy Auto-Scheduler */}
+          <View style={styles.moodRow}>
+            <Text style={styles.moodLabel}>Energy</Text>
+            {(
+              [
+                { id: 'high', label: 'High' },
+                { id: 'steady', label: 'Steady' },
+                { id: 'drained', label: 'Drained' },
+              ] as Array<{ id: MoodEnergy; label: string }>
+            ).map((m) => {
+              const active = moodEnergy === m.id;
+              return (
+                <SpringPressable
+                  key={m.id}
+                  onPress={() => setMoodEnergy(m.id)}
+                  style={[styles.moodChip, active && styles.moodChipActive]}
+                >
+                  <Text style={[styles.moodText, active && styles.moodTextActive]}>
+                    {m.label}
+                  </Text>
+                </SpringPressable>
+              );
+            })}
+
+            <SpringPressable
+              onPress={() => setTopThreeOnly((v) => !v)}
+              style={[styles.topThreeBtn, topThreeOnly && styles.topThreeBtnActive]}
+            >
+              <Layers size={12} color={topThreeOnly ? COLORS.bg : REALMS.venture.accent} />
+              <Text style={[styles.topThreeText, topThreeOnly && { color: COLORS.bg }]}>
+                Top 3
+              </Text>
+            </SpringPressable>
           </View>
 
           {/* Energy-State Filter Chips */}
@@ -553,6 +632,75 @@ const styles = StyleSheet.create({
   },
   listCol: {
     gap: 10,
+  },
+  conflictBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.sparkSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  conflictText: {
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+    color: COLORS.spark,
+    flex: 1,
+  },
+  moodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  moodLabel: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10.5,
+    color: COLORS.inkMuted,
+    marginRight: 2,
+  },
+  moodChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  moodChipActive: {
+    borderColor: REALMS.university.accent,
+    backgroundColor: REALMS.university.softBg,
+  },
+  moodText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10.5,
+    color: COLORS.inkMuted,
+  },
+  moodTextActive: {
+    color: REALMS.university.accent,
+  },
+  topThreeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginLeft: 'auto',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: REALMS.venture.softBg,
+    borderWidth: 1,
+    borderColor: REALMS.venture.border,
+  },
+  topThreeBtnActive: {
+    backgroundColor: REALMS.venture.accent,
+  },
+  topThreeText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10.5,
+    color: REALMS.venture.accent,
   },
   emptyBox: {
     backgroundColor: COLORS.surface,

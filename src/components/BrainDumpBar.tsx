@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -24,6 +24,19 @@ export function BrainDumpBar() {
   const [listening, setListening] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
   const applyBrainDump = useAppStore((s) => s.applyBrainDump);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const shared = [params.get('title'), params.get('text'), params.get('url')]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    if (shared) {
+      setText(shared);
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
 
   const handleParse = async (overrideText?: string) => {
     const input = (overrideText ?? text).trim();

@@ -2,6 +2,19 @@ import type { RealmId } from '../theme/tokens';
 
 export type EnergyLevel = 'deep' | 'quick' | 'admin';
 
+export type MoodEnergy = 'high' | 'steady' | 'drained';
+
+export type HabitCategory = 'Gym' | 'Hobby' | 'Health' | 'Reading';
+
+export interface PersonalHabit {
+  id: string;
+  title: string;
+  category: HabitCategory;
+  streak: number;
+  sessionsThisWeek: number;
+  lastCheckedDate: string | null; // YYYY-MM-DD
+}
+
 export type VentureStage = 'lead' | 'building' | 'review' | 'invoiced' | 'paid';
 
 export type RotaractCommittee =

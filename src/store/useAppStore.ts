@@ -5,8 +5,11 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { RealmId } from '../theme/tokens';
 import type {
   EnergyLevel,
+  HabitCategory,
+  MoodEnergy,
   NotificationPrefs,
   ParsedBrainDumpResult,
+  PersonalHabit,
   RotaractCommittee,
   RotaractProject,
   ShippedLog,
@@ -174,10 +177,33 @@ function buildSeedTasks(): TaskItem[] {
   ];
 }
 
+function buildSeedHabits(): PersonalHabit[] {
+  return [
+    {
+      id: 'hab-gym',
+      title: 'Gym — Push / Pull / Legs',
+      category: 'Gym',
+      streak: 3,
+      sessionsThisWeek: 3,
+      lastCheckedDate: null,
+    },
+    {
+      id: 'hab-read',
+      title: 'Read 20 mins before sleep',
+      category: 'Reading',
+      streak: 5,
+      sessionsThisWeek: 4,
+      lastCheckedDate: null,
+    },
+  ];
+}
+
 interface AppState {
   uniModules: UniModule[];
   rotaractProjects: RotaractProject[];
   ventures: VentureProject[];
+  personalHabits: PersonalHabit[];
+  moodEnergy: MoodEnergy;
   tasks: TaskItem[];
   shippedLogs: ShippedLog[];
   notificationPrefs: NotificationPrefs;
@@ -225,6 +251,9 @@ interface AppState {
   rescheduleAllReminders: () => Promise<void>;
   rollUnfinishedToTomorrow: () => number;
   setTaskScore: (taskId: string, scorePct: number) => void;
+  addPersonalHabit: (input: { title: string; category: HabitCategory }) => PersonalHabit;
+  checkInHabit: (habitId: string) => void;
+  setMoodEnergy: (mood: MoodEnergy) => void;
   exportSnapshot: () => string;
   importSnapshot: (jsonStr: string) => boolean;
 }
@@ -237,6 +266,8 @@ export const useAppStore = create<AppState>()(
       uniModules: buildSeedUniModules(),
       rotaractProjects: buildSeedRotaractProjects(),
       ventures: buildSeedVentures(),
+      personalHabits: buildSeedHabits(),
+      moodEnergy: 'steady',
       tasks: buildSeedTasks(),
       shippedLogs: [
         {
@@ -552,6 +583,53 @@ export const useAppStore = create<AppState>()(
         }));
       },
 
+      addPersonalHabit: ({ title, category }) => {
+        const hab: PersonalHabit = {
+          id: uid(),
+          title: title.trim(),
+          category,
+          streak: 0,
+          sessionsThisWeek: 0,
+          lastCheckedDate: null,
+        };
+        set((s) => ({ personalHabits: [hab, ...s.personalHabits] }));
+        return hab;
+      },
+
+      checkInHabit: (habitId) => {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const existing = get().personalHabits.find((h) => h.id === habitId);
+        if (!existing) return;
+        const alreadyToday = existing.lastCheckedDate === todayStr;
+
+        set((s) => ({
+          personalHabits: s.personalHabits.map((h) =>
+            h.id === habitId
+              ? {
+                  ...h,
+                  streak: alreadyToday ? h.streak : h.streak + 1,
+                  sessionsThisWeek: h.sessionsThisWeek + 1,
+                  lastCheckedDate: todayStr,
+                }
+              : h
+          ),
+          shippedLogs: [
+            {
+              id: uid(),
+              title: `${existing.category}: ${existing.title}`,
+              realm: 'personal',
+              shippedAt: new Date().toISOString(),
+              xp: 30,
+              source: 'manual',
+            },
+            ...s.shippedLogs,
+          ],
+          totalXp: s.totalXp + 30,
+        }));
+      },
+
+      setMoodEnergy: (mood) => set({ moodEnergy: mood }),
+
       exportSnapshot: () => {
         const s = get();
         return JSON.stringify(
@@ -597,6 +675,8 @@ export const useAppStore = create<AppState>()(
         uniModules: state.uniModules,
         rotaractProjects: state.rotaractProjects,
         ventures: state.ventures,
+        personalHabits: state.personalHabits,
+        moodEnergy: state.moodEnergy,
         tasks: state.tasks,
         shippedLogs: state.shippedLogs,
         notificationPrefs: state.notificationPrefs,

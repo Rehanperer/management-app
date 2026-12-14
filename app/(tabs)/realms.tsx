@@ -15,13 +15,18 @@ import { addDays } from 'date-fns';
 import { ArrowRight, Check, Clock, Copy, FileText, Plus, Sparkles, X } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
-import type { RotaractCommittee, TaskItem, VentureProject } from '../../src/types/models';
+import type {
+  HabitCategory,
+  RotaractCommittee,
+  TaskItem,
+  VentureProject,
+} from '../../src/types/models';
 import { runAIBriefing } from '../../src/utils/aiClient';
 import { formatCountdown } from '../../src/utils/time';
 import { FadeSlideIn, ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
 import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 
-type WorkspaceTab = 'university' | 'rotaract' | 'venture';
+type WorkspaceTab = 'university' | 'rotaract' | 'venture' | 'personal';
 
 export default function RealmsScreen() {
   const [tab, setTab] = useState<WorkspaceTab>('university');
@@ -30,6 +35,7 @@ export default function RealmsScreen() {
   const uniModules = useAppStore((s) => s.uniModules);
   const rotaractProjects = useAppStore((s) => s.rotaractProjects);
   const ventures = useAppStore((s) => s.ventures);
+  const personalHabits = useAppStore((s) => s.personalHabits);
   const tasks = useAppStore((s) => s.tasks);
 
   const addUniModule = useAppStore((s) => s.addUniModule);
@@ -37,9 +43,13 @@ export default function RealmsScreen() {
   const logRotaractHours = useAppStore((s) => s.logRotaractHours);
   const addVentureProject = useAppStore((s) => s.addVentureProject);
   const advanceVentureStage = useAppStore((s) => s.advanceVentureStage);
+  const addPersonalHabit = useAppStore((s) => s.addPersonalHabit);
+  const checkInHabit = useAppStore((s) => s.checkInHabit);
   const addTask = useAppStore((s) => s.addTask);
   const toggleTask = useAppStore((s) => s.toggleTask);
   const setTaskScore = useAppStore((s) => s.setTaskScore);
+
+  const [pHabitCat, setPHabitCat] = useState<HabitCategory>('Gym');
 
   // Score modal & Invoice modal
   const [scoreTarget, setScoreTarget] = useState<TaskItem | null>(null);
@@ -104,13 +114,18 @@ export default function RealmsScreen() {
         role: pField2 || 'Coordinator',
         eventDate: addDays(new Date(), 7).toISOString(),
       });
-    } else {
+    } else if (tab === 'venture') {
       addVentureProject({
         clientName: pField1,
         projectName: pField2 || 'Web Build',
         stage: 'lead',
         valueUsd: Number(pField3) || 300,
         nextMilestone: 'Kickoff',
+      });
+    } else {
+      addPersonalHabit({
+        title: pField1,
+        category: pHabitCat,
       });
     }
     setPField1('');
@@ -174,7 +189,9 @@ export default function RealmsScreen() {
                     ? 'MODULE'
                     : tab === 'rotaract'
                       ? 'PROJECT'
-                      : 'CLIENT'}
+                      : tab === 'venture'
+                        ? 'CLIENT'
+                        : 'HABIT'}
                 </Text>
               </SpringPressable>
             </View>
@@ -182,7 +199,7 @@ export default function RealmsScreen() {
 
           {/* Segmented Switcher */}
           <View style={styles.tabRow}>
-            {(['university', 'rotaract', 'venture'] as WorkspaceTab[]).map((id) => {
+            {(['university', 'rotaract', 'venture', 'personal'] as WorkspaceTab[]).map((id) => {
               const meta = REALMS[id];
               const active = tab === id;
               return (
@@ -199,8 +216,8 @@ export default function RealmsScreen() {
                   ]}
                 >
                   <View style={[styles.tabDot, { backgroundColor: meta.accent }]} />
-                  <Text style={[styles.tabLabel, active && { color: meta.accent }]}>
-                    {meta.label}
+                  <Text style={[styles.tabLabel, active && { color: meta.accent }]} numberOfLines={1}>
+                    {meta.shortLabel}
                   </Text>
                 </SpringPressable>
               );
@@ -573,6 +590,69 @@ export default function RealmsScreen() {
             </FadeSlideIn>
           )}
 
+          {/* PERSONAL, GYM & HOBBIES */}
+          {tab === 'personal' && (
+            <FadeSlideIn delay={40} style={styles.section}>
+              <View style={styles.statBanner}>
+                <Text style={[styles.statBig, { color: activeMeta.accent }]}>
+                  {personalHabits.reduce((a, h) => a + h.sessionsThisWeek, 0)}
+                </Text>
+                <Text style={styles.statDesc}>
+                  Gym, reading & hobby sessions logged this week
+                </Text>
+              </View>
+
+              {personalHabits.map((h) => {
+                const todayStr = new Date().toISOString().slice(0, 10);
+                const checkedToday = h.lastCheckedDate === todayStr;
+                return (
+                  <View key={h.id} style={styles.hierarchyCard}>
+                    <View style={styles.cardHeader}>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.codeRow}>
+                          <Text
+                            style={[
+                              styles.codeBadge,
+                              { color: activeMeta.accent, borderColor: activeMeta.border },
+                            ]}
+                          >
+                            {h.category.toUpperCase()}
+                          </Text>
+                          <Text style={styles.creditText}>
+                            {h.streak}d streak · {h.sessionsThisWeek} this week
+                          </Text>
+                        </View>
+                        <Text style={styles.cardTitle}>{h.title}</Text>
+                      </View>
+                      <SpringPressable
+                        onPress={() => {
+                          checkInHabit(h.id);
+                          setToast({
+                            label: `${h.category}: ${h.title}`,
+                            xp: 30,
+                            accent: activeMeta.accent,
+                          });
+                        }}
+                        style={[
+                          styles.addChildBtn,
+                          checkedToday && {
+                            backgroundColor: activeMeta.softBg,
+                            borderColor: activeMeta.border,
+                          },
+                        ]}
+                      >
+                        <Check size={13} color={activeMeta.accent} />
+                        <Text style={[styles.addChildText, { color: activeMeta.accent }]}>
+                          {checkedToday ? 'Done +1' : 'Check In'}
+                        </Text>
+                      </SpringPressable>
+                    </View>
+                  </View>
+                );
+              })}
+            </FadeSlideIn>
+          )}
+
           {/* CONTEXTUAL GROQ AI TOOL */}
           <View style={[styles.aiBox, { borderColor: activeMeta.border }]}>
             <View style={styles.aiHeader}>
@@ -631,7 +711,14 @@ export default function RealmsScreen() {
           <View style={styles.modalCard}>
             <View style={styles.modalTop}>
               <Text style={styles.modalTitle}>
-                New {tab === 'university' ? 'Module' : tab === 'rotaract' ? 'Rotaract Project' : 'Client Project'}
+                New{' '}
+                {tab === 'university'
+                  ? 'Module'
+                  : tab === 'rotaract'
+                    ? 'Rotaract Project'
+                    : tab === 'venture'
+                      ? 'Client Project'
+                      : 'Gym / Hobby Habit'}
               </Text>
               <Pressable onPress={() => setParentModalOpen(false)}>
                 <X size={20} color={COLORS.inkMuted} />
@@ -646,24 +733,28 @@ export default function RealmsScreen() {
                   ? 'Module Code (e.g. CS305)'
                   : tab === 'rotaract'
                     ? 'Project Name (e.g. Project Green)'
-                    : 'Client Name (e.g. Nova Cafe)'
+                    : tab === 'venture'
+                      ? 'Client Name (e.g. Nova Cafe)'
+                      : 'Habit or Hobby (e.g. Upper Body Gym)'
               }
               placeholderTextColor={COLORS.inkSubtle}
               style={styles.modalInput}
             />
-            <TextInput
-              value={pField2}
-              onChangeText={setPField2}
-              placeholder={
-                tab === 'university'
-                  ? 'Module Name (e.g. Computer Networks)'
-                  : tab === 'rotaract'
-                    ? 'Your Role (e.g. Project Chair)'
-                    : 'Project Scope (e.g. Next.js Booking Site)'
-              }
-              placeholderTextColor={COLORS.inkSubtle}
-              style={styles.modalInput}
-            />
+            {tab !== 'personal' && (
+              <TextInput
+                value={pField2}
+                onChangeText={setPField2}
+                placeholder={
+                  tab === 'university'
+                    ? 'Module Name (e.g. Computer Networks)'
+                    : tab === 'rotaract'
+                      ? 'Your Role (e.g. Project Chair)'
+                      : 'Project Scope (e.g. Next.js Booking Site)'
+                }
+                placeholderTextColor={COLORS.inkSubtle}
+                style={styles.modalInput}
+              />
+            )}
 
             {tab === 'rotaract' ? (
               <View style={styles.chipGroup}>
@@ -678,6 +769,18 @@ export default function RealmsScreen() {
                     </Pressable>
                   )
                 )}
+              </View>
+            ) : tab === 'personal' ? (
+              <View style={styles.chipGroup}>
+                {(['Gym', 'Hobby', 'Health', 'Reading'] as HabitCategory[]).map((cat) => (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setPHabitCat(cat)}
+                    style={[styles.selectChip, pHabitCat === cat && styles.selectChipActive]}
+                  >
+                    <Text style={styles.selectChipText}>{cat}</Text>
+                  </Pressable>
+                ))}
               </View>
             ) : (
               <TextInput
