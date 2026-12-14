@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "PulseOS",
+    "slug": "pulse-os",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "pulseos",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0D10",
+    "platforms": ["ios", "android", "web"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.pulseos.app"
+    },
+    "android": {
+      "package": "com.pulseos.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0D10"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "PulseOS — Student, Rotaract & Venture OS",
+      "shortName": "PulseOS",
+      "themeColor": "#0B0D10",
+      "backgroundColor": "#0B0D10",
+      "display": "standalone",
+      "favicon": "./public/icon-192.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#C8F560"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
