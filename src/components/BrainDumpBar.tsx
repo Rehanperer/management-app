@@ -82,7 +82,7 @@ export function BrainDumpBar() {
       <View style={styles.headerRow}>
         <View style={styles.badgeRow}>
           <Sparkles size={14} color={COLORS.spark} />
-          <Text style={styles.eyebrow}>GROQ AI · BRAIN DUMP</Text>
+          <Text style={styles.eyebrow}>AI Log</Text>
         </View>
         <Pressable
           onPress={() => setText(SAMPLE_PROMPTS[Math.floor(Math.random() * SAMPLE_PROMPTS.length)])}
@@ -121,7 +121,7 @@ export function BrainDumpBar() {
               <ActivityIndicator size="small" color={COLORS.bg} />
             ) : (
               <>
-                <Text style={styles.submitText}>PARSE & LOG</Text>
+                <Text style={styles.submitText}>Log</Text>
                 <ArrowUpRight size={15} color={COLORS.bg} />
               </>
             )}

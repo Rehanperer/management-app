@@ -26,7 +26,7 @@ import {
 import { Check, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
-import { FadeSlideIn, SpringPressable } from '../../src/components/AnimatedPrimitives';
+import { FadeSlideIn, ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
 import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 import { RealmBadge } from '../../src/components/RealmBadge';
 
@@ -100,7 +100,8 @@ export default function CalendarScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ApplePaySuccess
+      <ScreenTransition>
+        <ApplePaySuccess
         visible={Boolean(toast)}
         label={toast?.label ?? ''}
         xp={toast?.xp}
@@ -114,7 +115,6 @@ export default function CalendarScreen() {
           <FadeSlideIn delay={0}>
             <View style={styles.header}>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.kicker}>TIMELINE & DEADLINE MATRIX</Text>
                 <Text style={styles.pageTitle} numberOfLines={1} adjustsFontSizeToFit>
                   {format(currentMonth, 'MMM yyyy').toUpperCase()}
                 </Text>
@@ -241,7 +241,6 @@ export default function CalendarScreen() {
           <FadeSlideIn delay={120}>
             <View style={styles.agendaHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.kicker}>SELECTED DAY AGENDA</Text>
                 <Text style={styles.agendaTitle}>{format(selectedDate, 'EEEE, MMM d')}</Text>
               </View>
               <SpringPressable onPress={() => setAddOpen(true)} style={styles.addDateBtn}>
@@ -330,6 +329,7 @@ export default function CalendarScreen() {
           </FadeSlideIn>
         </View>
       </ScrollView>
+      </ScreenTransition>
 
       {/* Add to Selected Date Modal */}
       <Modal visible={addOpen} animationType="slide" transparent>

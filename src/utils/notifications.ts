@@ -63,8 +63,8 @@ export async function showDirectNotification(
             ...(taskId
               ? {
                   actions: [
-                    { action: 'mark_done', title: '✓ Mark Done' },
-                    { action: 'snooze_30', title: '⏱ Snooze 30m' },
+                    { action: 'mark_done', title: 'Mark Done' },
+                    { action: 'snooze_30', title: 'Snooze 30m' },
                   ],
                 }
               : {}),

@@ -5,7 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { CheckCircle2, Pause, Play, RotateCcw } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
-import { FadeSlideIn, PulseDot, SpringPressable } from '../../src/components/AnimatedPrimitives';
+import { FadeSlideIn, PulseDot, ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
 import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 import { showDirectNotification } from '../../src/utils/notifications';
 
@@ -83,7 +83,8 @@ export default function FocusStudioScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ApplePaySuccess
+      <ScreenTransition>
+        <ApplePaySuccess
         visible={Boolean(toast)}
         label={toast?.label ?? ''}
         xp={toast?.xp}
@@ -94,10 +95,7 @@ export default function FocusStudioScreen() {
         <View style={styles.container}>
           <FadeSlideIn delay={0}>
             <View style={styles.header}>
-              <View>
-                <Text style={styles.kicker}>DEEP WORK & TELEMETRY</Text>
-                <Text style={styles.pageTitle}>Focus Studio</Text>
-              </View>
+              <Text style={styles.pageTitle}>Focus</Text>
               {running && (
                 <View style={styles.livePill}>
                   <PulseDot color={activeMeta.accent} size={7} />
@@ -272,6 +270,7 @@ export default function FocusStudioScreen() {
           </FadeSlideIn>
         </View>
       </ScrollView>
+      </ScreenTransition>
     </SafeAreaView>
   );
 }

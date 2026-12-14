@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS } from '../theme/tokens';
+import { triggerHaptic } from '../utils/haptics';
 
 interface ApplePaySuccessProps {
   visible: boolean;
@@ -28,6 +29,7 @@ export function ApplePaySuccess({
 
   useEffect(() => {
     if (!visible) return;
+    triggerHaptic('success');
 
     translateY.setValue(-60);
     opacity.setValue(0);

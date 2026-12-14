@@ -62,8 +62,8 @@ self.addEventListener('push', (event) => {
       data: { taskId: payload.taskId, url: '/' },
       actions: payload.taskId
         ? [
-            { action: 'mark_done', title: '✓ Mark Done' },
-            { action: 'snooze_30', title: '⏱ Snooze 30m' },
+            { action: 'mark_done', title: 'Mark Done' },
+            { action: 'snooze_30', title: 'Snooze 30m' },
           ]
         : [],
     })

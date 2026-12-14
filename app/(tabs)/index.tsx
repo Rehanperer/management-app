@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { addDays, addHours, format } from 'date-fns';
-import { Bell, BellRing, Plus, Sparkles, X } from 'lucide-react-native';
+import { Bell, BellRing, Feather, Flame, Plus, Sparkles, X, Zap } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
 import type { EnergyLevel, TaskItem } from '../../src/types/models';
@@ -21,6 +21,7 @@ import { BrainDumpBar } from '../../src/components/BrainDumpBar';
 import { TaskCard } from '../../src/components/TaskCard';
 import { FocusModal } from '../../src/components/FocusModal';
 import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
+import { ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
 import {
   getWebNotificationStatus,
   requestAppNotificationPermission,
@@ -145,14 +146,15 @@ export default function CommandCenterScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ApplePaySuccess
-        visible={Boolean(toast)}
-        label={toast?.label ?? ''}
-        xp={toast?.xp}
-        accent={toast?.accent}
-        onDone={() => setToast(null)}
-      />
-      <ScrollView
+      <ScreenTransition>
+        <ApplePaySuccess
+          visible={Boolean(toast)}
+          label={toast?.label ?? ''}
+          xp={toast?.xp}
+          accent={toast?.accent}
+          onDone={() => setToast(null)}
+        />
+        <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
@@ -167,7 +169,7 @@ export default function CommandCenterScreen() {
             </View>
 
             <View style={styles.headerActions}>
-              <Pressable
+              <SpringPressable
                 onPress={handleEnableAlerts}
                 style={[
                   styles.alertPill,
@@ -185,13 +187,13 @@ export default function CommandCenterScreen() {
                     { color: notifPerm === 'granted' ? REALMS.venture.accent : COLORS.spark },
                   ]}
                 >
-                  {notifPerm === 'granted' ? 'ALERTS ON' : 'ENABLE ALERTS'}
+                  {notifPerm === 'granted' ? 'Alerts On' : 'Alerts'}
                 </Text>
-              </Pressable>
+              </SpringPressable>
 
-              <Pressable onPress={() => setAddOpen(true)} style={styles.addBtn}>
+              <SpringPressable onPress={() => setAddOpen(true)} style={styles.addBtn}>
                 <Plus size={18} color={COLORS.bg} />
-              </Pressable>
+              </SpringPressable>
             </View>
           </View>
 
@@ -201,28 +203,28 @@ export default function CommandCenterScreen() {
           {/* Groq AI Brain Dump Omnibar */}
           <BrainDumpBar />
 
-          {/* AI Tactical Battle Plan */}
+          {/* AI Daily Brief */}
           <View style={styles.planCard}>
             <View style={styles.planHeader}>
               <View style={styles.planTitleRow}>
                 <Sparkles size={14} color={REALMS.university.accent} />
-                <Text style={styles.planKicker}>TACTICAL BATTLE PLAN</Text>
+                <Text style={styles.planKicker}>Daily Brief</Text>
               </View>
-              <Pressable onPress={handleGeneratePlan} disabled={planLoading}>
+              <SpringPressable onPress={handleGeneratePlan} disabled={planLoading}>
                 {planLoading ? (
                   <ActivityIndicator size="small" color={REALMS.university.accent} />
                 ) : (
                   <Text style={styles.planTrigger}>
-                    {battlePlan ? 'Refresh Plan' : 'Generate Brief'}
+                    {battlePlan ? 'Refresh' : 'Generate'}
                   </Text>
                 )}
-              </Pressable>
+              </SpringPressable>
             </View>
             {battlePlan ? (
               <Text style={styles.planBody}>{battlePlan}</Text>
             ) : (
               <Text style={styles.planPlaceholder}>
-                Tap Generate Brief for an AI-prioritized attack plan across Uni, Rotaract & Venture.
+                Prioritized summary of your Uni, Rotaract & Venture tasks.
               </Text>
             )}
           </View>
@@ -231,23 +233,27 @@ export default function CommandCenterScreen() {
           <View style={styles.filterRow}>
             {(
               [
-                { id: 'all', label: 'ALL QUEUE' },
-                { id: 'urgent', label: '🔥 <24H' },
-                { id: 'deep', label: '⚡ DEEP' },
-                { id: 'quick', label: '🪶 QUICK' },
-              ] as Array<{ id: EnergyFilter; label: string }>
+                { id: 'all', label: 'All' },
+                { id: 'urgent', label: 'Urgent', Icon: Flame },
+                { id: 'deep', label: 'Deep', Icon: Zap },
+                { id: 'quick', label: 'Quick', Icon: Feather },
+              ] as Array<{ id: EnergyFilter; label: string; Icon?: typeof Flame }>
             ).map((chip) => {
               const active = filter === chip.id;
+              const Icon = chip.Icon;
               return (
-                <Pressable
+                <SpringPressable
                   key={chip.id}
                   onPress={() => setFilter(chip.id)}
                   style={[styles.filterChip, active && styles.filterChipActive]}
                 >
+                  {Icon ? (
+                    <Icon size={12} color={active ? COLORS.bg : COLORS.inkMuted} />
+                  ) : null}
                   <Text style={[styles.filterText, active && styles.filterTextActive]}>
                     {chip.label}
                   </Text>
-                </Pressable>
+                </SpringPressable>
               );
             })}
           </View>
@@ -287,6 +293,7 @@ export default function CommandCenterScreen() {
           </View>
         </View>
       </ScrollView>
+      </ScreenTransition>
 
       {/* Lock-In Focus Modal */}
       <FocusModal
@@ -505,6 +512,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 10,

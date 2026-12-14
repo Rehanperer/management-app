@@ -14,6 +14,7 @@ import { BellRing, CheckCircle2, Send, Smartphone } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
 import { RealmBadge } from '../../src/components/RealmBadge';
+import { ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
 import {
   getWebNotificationStatus,
   requestAppNotificationPermission,
@@ -63,12 +64,12 @@ export default function LogbookScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView
+      <ScreenTransition>
+        <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.container}>
-          <Text style={styles.kicker}>PROOF OF WORK & ALERTS</Text>
           <Text style={styles.pageTitle}>Logbook</Text>
 
           {/* Direct Notifications Control Panel */}
@@ -88,9 +89,9 @@ export default function LogbookScreen() {
             </Text>
 
             <View style={styles.notifActions}>
-              <Pressable onPress={handleTestNotification} style={styles.testBtn}>
-                <Text style={styles.testBtnText}>SEND TEST ALERT</Text>
-              </Pressable>
+              <SpringPressable onPress={handleTestNotification} style={styles.testBtn}>
+                <Text style={styles.testBtnText}>Send Test Alert</Text>
+              </SpringPressable>
               <View style={styles.pwaHint}>
                 <Smartphone size={13} color={COLORS.inkMuted} />
                 <Text style={styles.pwaHintText}>Add to Home Screen</Text>
@@ -164,6 +165,7 @@ export default function LogbookScreen() {
           </View>
         </View>
       </ScrollView>
+      </ScreenTransition>
     </SafeAreaView>
   );
 }

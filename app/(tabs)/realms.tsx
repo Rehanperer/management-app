@@ -18,7 +18,7 @@ import { useAppStore } from '../../src/store/useAppStore';
 import type { RotaractCommittee } from '../../src/types/models';
 import { runAIBriefing } from '../../src/utils/aiClient';
 import { formatCountdown } from '../../src/utils/time';
-import { FadeSlideIn, SpringPressable } from '../../src/components/AnimatedPrimitives';
+import { FadeSlideIn, ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
 import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 
 type WorkspaceTab = 'university' | 'rotaract' | 'venture';
@@ -145,7 +145,8 @@ export default function RealmsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ApplePaySuccess
+      <ScreenTransition>
+        <ApplePaySuccess
         visible={Boolean(toast)}
         label={toast?.label ?? ''}
         xp={toast?.xp}
@@ -156,10 +157,7 @@ export default function RealmsScreen() {
         <View style={styles.container}>
           <FadeSlideIn delay={0}>
             <View style={styles.topHeader}>
-              <View>
-                <Text style={styles.kicker}>HIERARCHICAL WORKSPACES</Text>
-                <Text style={styles.pageTitle}>Realms</Text>
-              </View>
+              <Text style={styles.pageTitle}>Realms</Text>
               <SpringPressable
                 onPress={() => setParentModalOpen(true)}
                 style={[styles.newParentBtn, { backgroundColor: activeMeta.accent }]}
@@ -551,6 +549,7 @@ export default function RealmsScreen() {
           </View>
         </View>
       </ScrollView>
+      </ScreenTransition>
 
       {/* Modal: Create Module / Rotaract Project / Venture Client */}
       <Modal visible={parentModalOpen} animationType="slide" transparent>
