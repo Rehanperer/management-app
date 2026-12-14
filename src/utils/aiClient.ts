@@ -57,3 +57,20 @@ export async function runAIBriefing(
   const data = await res.json();
   return data.text as string;
 }
+
+export async function transcribeVoiceMemo(audioBase64: string, mimeType: string): Promise<string> {
+  const base = getApiBase();
+  const res = await fetch(`${base}/api/ai/voice`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ audioBase64, mimeType }),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `Voice transcription failed (${res.status})`);
+  }
+
+  const data = await res.json();
+  return (data.text as string) ?? '';
+}

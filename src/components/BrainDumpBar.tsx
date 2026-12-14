@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -8,10 +8,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Mic, Sparkles, ArrowUpRight } from 'lucide-react-native';
+import { Mic, Sparkles, ArrowUpRight, Square } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS } from '../theme/tokens';
-import { parseBrainDumpWithAI } from '../utils/aiClient';
+import { parseBrainDumpWithAI, transcribeVoiceMemo } from '../utils/aiClient';
 import { useAppStore } from '../store/useAppStore';
+import { PulseDot, SpringPressable } from './AnimatedPrimitives';
 
 const SAMPLE_PROMPTS = [
   'Finished DSA lab 2, need to send Rotaract budget by Friday 6pm, and invoice Sarah $250 tomorrow 10am',
@@ -24,6 +25,8 @@ export function BrainDumpBar() {
   const [listening, setListening] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
   const applyBrainDump = useAppStore((s) => s.applyBrainDump);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -61,17 +64,73 @@ export function BrainDumpBar() {
     }
   };
 
-  const handleVoice = () => {
+  const handleVoice = async () => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') {
-      setFeedback({ message: 'Voice input is available in Chrome/Edge/Safari web.', isError: true });
+      setFeedback({ message: 'Voice memo recording is available on Web / PWA.', isError: true });
       return;
     }
+
+    // Stop active recording -> transcribe via Groq Whisper -> parse via Groq AI
+    if (listening && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    if (navigator.mediaDevices && typeof MediaRecorder !== 'undefined') {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : 'audio/mp4';
+        const recorder = new MediaRecorder(stream, { mimeType });
+        chunksRef.current = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) chunksRef.current.push(e.data);
+        };
+        recorder.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(chunksRef.current, { type: mimeType });
+          setLoading(true);
+          setFeedback(null);
+          try {
+            const reader = new FileReader();
+            const base64: string = await new Promise((resolve, reject) => {
+              reader.onloadend = () => resolve(String(reader.result));
+              reader.onerror = () => reject(new Error('Failed to read audio'));
+              reader.readAsDataURL(blob);
+            });
+            const transcript = await transcribeVoiceMemo(base64, mimeType);
+            if (transcript) {
+              setText(transcript);
+              await handleParse(transcript);
+            } else {
+              setFeedback({ message: 'No speech detected in memo.', isError: true });
+              setLoading(false);
+            }
+          } catch (err) {
+            setFeedback({
+              message: err instanceof Error ? err.message : 'Voice transcription failed.',
+              isError: true,
+            });
+            setLoading(false);
+          }
+        };
+        mediaRecorderRef.current = recorder;
+        recorder.start();
+        setListening(true);
+        return;
+      } catch {
+        // Fall through to Web Speech API if mic permission/MediaRecorder fails
+      }
+    }
+
     const SpeechRec =
       (window as unknown as Record<string, unknown>).SpeechRecognition ||
-      (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+      (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      setFeedback({ message: 'Browser speech recognition not supported here.', isError: true });
+      setFeedback({ message: 'Microphone access or speech API unavailable.', isError: true });
       return;
     }
 
@@ -115,14 +174,24 @@ export function BrainDumpBar() {
           onSubmitEditing={() => handleParse()}
         />
         <View style={styles.actionsRow}>
-          <Pressable
+          {listening && (
+            <View style={styles.recordingPill}>
+              <PulseDot color={COLORS.danger} size={6} />
+              <Text style={styles.recordingText}>Recording memo... tap stop</Text>
+            </View>
+          )}
+          <SpringPressable
             onPress={handleVoice}
             style={[styles.iconBtn, listening && styles.iconBtnActive]}
           >
-            <Mic size={16} color={listening ? COLORS.bg : COLORS.inkMuted} />
-          </Pressable>
+            {listening ? (
+              <Square size={14} color={COLORS.bg} fill={COLORS.bg} />
+            ) : (
+              <Mic size={16} color={COLORS.inkMuted} />
+            )}
+          </SpringPressable>
 
-          <Pressable
+          <SpringPressable
             onPress={() => handleParse()}
             disabled={loading || !text.trim()}
             style={[
@@ -138,7 +207,7 @@ export function BrainDumpBar() {
                 <ArrowUpRight size={15} color={COLORS.bg} />
               </>
             )}
-          </Pressable>
+          </SpringPressable>
         </View>
       </View>
 
@@ -226,8 +295,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconBtnActive: {
-    backgroundColor: COLORS.spark,
-    borderColor: COLORS.spark,
+    backgroundColor: COLORS.danger,
+    borderColor: COLORS.danger,
+  },
+  recordingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginRight: 'auto',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+  },
+  recordingText: {
+    fontFamily: FONTS.mono,
+    fontSize: 10.5,
+    color: COLORS.danger,
   },
   submitBtn: {
     flexDirection: 'row',
