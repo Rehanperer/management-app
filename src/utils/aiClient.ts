@@ -33,7 +33,13 @@ export async function parseBrainDumpWithAI(text: string): Promise<ParsedBrainDum
 }
 
 export async function runAIBriefing(
-  mode: 'daily_plan' | 'syllabus_split' | 'rotaract_notes' | 'client_update',
+  mode:
+    | 'daily_plan'
+    | 'syllabus_split'
+    | 'rotaract_notes'
+    | 'client_update'
+    | 'evening_winddown'
+    | 'weekly_review',
   payload: string
 ): Promise<string> {
   const base = getApiBase();

@@ -40,14 +40,17 @@ export default function CalendarScreen() {
 
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [viewMode, setViewMode] = useState<'month' | 'timeline'>('month');
   const [realmFilter, setRealmFilter] = useState<RealmId | 'all'>('all');
   const [toast, setToast] = useState<{ label: string; xp?: number; accent?: string } | null>(null);
 
   // Add to selected date modal
   const [addOpen, setAddOpen] = useState(false);
+  const [scheduleHour, setScheduleHour] = useState(18);
   const [newTitle, setNewTitle] = useState('');
   const [newRealm, setNewRealm] = useState<RealmId>('university');
   const [newType, setNewType] = useState('Assignment');
+  const snoozeTask = useAppStore((s) => s.snoozeTask);
 
   const weeksGrid = useMemo(() => {
     const start = startOfWeek(startOfMonth(currentMonth), { weekStartsOn: 1 });
@@ -82,7 +85,7 @@ export default function CalendarScreen() {
   const handleAddToDate = () => {
     if (!newTitle.trim()) return;
     const due = new Date(selectedDate);
-    due.setHours(18, 0, 0, 0);
+    due.setHours(scheduleHour, 0, 0, 0);
     addTask({
       title: newTitle.trim(),
       realm: newRealm,
@@ -91,12 +94,14 @@ export default function CalendarScreen() {
       dueAt: due.toISOString(),
     });
     setToast({
-      label: `Scheduled for ${format(selectedDate, 'MMM d')}`,
+      label: `Blocked ${String(scheduleHour).padStart(2, '0')}:00 on ${format(selectedDate, 'MMM d')}`,
       accent: REALMS[newRealm].accent,
     });
     setNewTitle('');
     setAddOpen(false);
   };
+
+  const HOURS = useMemo(() => Array.from({ length: 15 }, (_, i) => i + 8), []);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -146,38 +151,56 @@ export default function CalendarScreen() {
             </View>
           </FadeSlideIn>
 
-          {/* Realm Filter Pills */}
-          <View style={styles.filterRow}>
-            <SpringPressable
-              onPress={() => setRealmFilter('all')}
-              style={[styles.filterChip, realmFilter === 'all' && styles.filterChipActive]}
-            >
-              <Text style={[styles.filterText, realmFilter === 'all' && styles.filterTextActive]}>
-                ALL
-              </Text>
-            </SpringPressable>
-            {(['university', 'rotaract', 'venture', 'personal'] as RealmId[]).map((r) => {
-              const active = realmFilter === r;
-              const meta = REALMS[r];
-              return (
+          {/* View Mode + Realm Filter Pills */}
+          <View style={styles.controlsBar}>
+            <View style={styles.modeSwitch}>
+              {(['month', 'timeline'] as const).map((m) => (
                 <SpringPressable
-                  key={r}
-                  onPress={() => setRealmFilter(r)}
-                  style={[
-                    styles.filterChip,
-                    active && { backgroundColor: meta.softBg, borderColor: meta.border },
-                  ]}
+                  key={m}
+                  onPress={() => setViewMode(m)}
+                  style={[styles.modeBtn, viewMode === m && styles.modeBtnActive]}
                 >
-                  <Text style={[styles.filterText, active && { color: meta.accent }]}>
-                    {meta.shortLabel}
+                  <Text style={[styles.modeText, viewMode === m && styles.modeTextActive]}>
+                    {m === 'month' ? 'Month' : 'Timeline'}
                   </Text>
                 </SpringPressable>
-              );
-            })}
+              ))}
+            </View>
+
+            <View style={styles.filterRow}>
+              <SpringPressable
+                onPress={() => setRealmFilter('all')}
+                style={[styles.filterChip, realmFilter === 'all' && styles.filterChipActive]}
+              >
+                <Text style={[styles.filterText, realmFilter === 'all' && styles.filterTextActive]}>
+                  ALL
+                </Text>
+              </SpringPressable>
+              {(['university', 'rotaract', 'venture', 'personal'] as RealmId[]).map((r) => {
+                const active = realmFilter === r;
+                const meta = REALMS[r];
+                return (
+                  <SpringPressable
+                    key={r}
+                    onPress={() => setRealmFilter(r)}
+                    style={[
+                      styles.filterChip,
+                      active && { backgroundColor: meta.softBg, borderColor: meta.border },
+                    ]}
+                  >
+                    <Text style={[styles.filterText, active && { color: meta.accent }]}>
+                      {meta.shortLabel}
+                    </Text>
+                  </SpringPressable>
+                );
+              })}
+            </View>
           </View>
 
-          {/* Calendar Grid Card (Explicit 7-column flex rows) */}
-          <FadeSlideIn delay={60}>
+          {/* Calendar Grid Card OR Day Timeline */}
+          {viewMode === 'month' ? (
+            <>
+              <FadeSlideIn delay={60}>
             <View style={styles.calendarCard}>
               <View style={styles.weekHeader}>
                 {WEEKDAYS.map((w) => (
@@ -327,6 +350,89 @@ export default function CalendarScreen() {
               )}
             </View>
           </FadeSlideIn>
+            </>
+          ) : (
+            <FadeSlideIn delay={60}>
+              <View style={styles.timelineCard}>
+                <Text style={styles.timelineSub}>
+                  Tap any hour to block time on {format(selectedDate, 'EEE, MMM d')}
+                </Text>
+                {HOURS.map((hr) => {
+                  const slotTasks = selectedAgenda.dayTasks.filter(
+                    (t) => t.dueAt && new Date(t.dueAt).getHours() === hr
+                  );
+                  return (
+                    <View key={hr} style={styles.hourRow}>
+                      <Text style={styles.hourLabel}>{`${String(hr).padStart(2, '0')}:00`}</Text>
+                      <View style={styles.hourSlot}>
+                        {slotTasks.length === 0 ? (
+                          <SpringPressable
+                            onPress={() => {
+                              setScheduleHour(hr);
+                              setAddOpen(true);
+                            }}
+                            style={styles.emptySlot}
+                          >
+                            <Text style={styles.emptySlotText}>+ Block {String(hr).padStart(2, '0')}:00</Text>
+                          </SpringPressable>
+                        ) : (
+                          slotTasks.map((t) => (
+                            <View
+                              key={t.id}
+                              style={[
+                                styles.timeBlock,
+                                {
+                                  borderColor: REALMS[t.realm].border,
+                                  backgroundColor: REALMS[t.realm].softBg,
+                                },
+                              ]}
+                            >
+                              <View style={{ flex: 1 }}>
+                                <Text
+                                  style={[
+                                    styles.timeBlockTitle,
+                                    t.completed && { textDecorationLine: 'line-through', opacity: 0.6 },
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {t.title}
+                                </Text>
+                                <Text style={[styles.timeBlockMeta, { color: REALMS[t.realm].accent }]}>
+                                  {REALMS[t.realm].shortLabel}
+                                  {t.courseOrClient ? ` · ${t.courseOrClient}` : ''}
+                                </Text>
+                              </View>
+                              <SpringPressable
+                                onPress={() => snoozeTask(t.id, 60)}
+                                style={styles.shiftBtn}
+                              >
+                                <Text style={styles.shiftText}>+1h</Text>
+                              </SpringPressable>
+                              <SpringPressable
+                                onPress={() => {
+                                  if (!t.completed) {
+                                    setToast({
+                                      label: t.title,
+                                      xp: t.xp,
+                                      accent: REALMS[t.realm].accent,
+                                    });
+                                  }
+                                  toggleTask(t.id);
+                                }}
+                                style={[styles.blockCheck, t.completed && { backgroundColor: REALMS[t.realm].accent }]}
+                              >
+                                <Check size={12} color={t.completed ? COLORS.bg : REALMS[t.realm].accent} />
+                              </SpringPressable>
+                            </View>
+                          ))
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </FadeSlideIn>
+          )}
         </View>
       </ScrollView>
       </ScreenTransition>
@@ -388,7 +494,9 @@ export default function CalendarScreen() {
             </View>
 
             <SpringPressable onPress={handleAddToDate} style={styles.createBtn}>
-              <Text style={styles.createBtnText}>SCHEDULE FOR 6:00 PM</Text>
+              <Text style={styles.createBtnText}>
+                {`Schedule for ${String(scheduleHour).padStart(2, '0')}:00`}
+              </Text>
             </SpringPressable>
           </View>
         </View>
@@ -457,6 +565,117 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.monoBold,
     fontSize: 10,
     color: REALMS.venture.accent,
+  },
+  controlsBar: {
+    gap: 10,
+  },
+  modeSwitch: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 3,
+    alignSelf: 'flex-start',
+    gap: 4,
+  },
+  modeBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  modeBtnActive: {
+    backgroundColor: COLORS.ink,
+  },
+  modeText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  modeTextActive: {
+    color: COLORS.bg,
+  },
+  timelineCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 12,
+    gap: 8,
+  },
+  timelineSub: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    color: COLORS.inkMuted,
+    marginBottom: 4,
+  },
+  hourRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  hourLabel: {
+    width: 44,
+    fontFamily: FONTS.mono,
+    fontSize: 11,
+    color: COLORS.inkSubtle,
+  },
+  hourSlot: {
+    flex: 1,
+    gap: 6,
+  },
+  emptySlot: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  emptySlotText: {
+    fontFamily: FONTS.mono,
+    fontSize: 10.5,
+    color: COLORS.inkSubtle,
+  },
+  timeBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  timeBlockTitle: {
+    fontFamily: FONTS.bodyBold,
+    fontSize: 13,
+    color: COLORS.ink,
+  },
+  timeBlockMeta: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+  },
+  shiftBtn: {
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  shiftText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+    color: COLORS.inkMuted,
+  },
+  blockCheck: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: COLORS.borderBright,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   filterRow: {
     flexDirection: 'row',

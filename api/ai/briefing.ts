@@ -3,7 +3,13 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const MODEL = 'openai/gpt-oss-120b';
 
-type BriefingMode = 'daily_plan' | 'syllabus_split' | 'rotaract_notes' | 'client_update';
+type BriefingMode =
+  | 'daily_plan'
+  | 'syllabus_split'
+  | 'rotaract_notes'
+  | 'client_update'
+  | 'evening_winddown'
+  | 'weekly_review';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') {
@@ -32,6 +38,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     syllabus_split: `You are PulseOS Academic Strategist. Break the given assignment/syllabus brief into 4 concrete milestone steps (with suggested relative timing like "Day 1", "Day 3"). Keep each step crisp and actionable.`,
     rotaract_notes: `You are PulseOS Rotaract Secretary. Extract clear, bulleted action items from these messy club meeting/WhatsApp notes. Format each as: "• [Owner/Committee] Action — Deadline (if any)".`,
     client_update: `You are PulseOS Venture Co-founder. Turn these raw dev notes into a crisp, confident, friendly client status message ready to paste into WhatsApp or Email. Keep it concise.`,
+    evening_winddown: `You are PulseOS Evening Coach. Summarize what the student shipped today across University, Rotaract, and Web Venture, acknowledge their progress without guilt, and name 1 clear priority for tomorrow morning. Under 90 words, calm and encouraging.`,
+    weekly_review: `You are PulseOS Strategist. Review the student's shipped logs and active tasks across University, Rotaract, and Web Venture. Highlight realm balance (where they crushed it vs where needs attention next week) in 3 crisp bullets. Under 110 words.`,
   };
 
   try {

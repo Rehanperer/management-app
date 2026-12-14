@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -10,26 +11,34 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { format } from 'date-fns';
-import { BellRing, CheckCircle2, Send, Smartphone } from 'lucide-react-native';
+import { BellRing, CheckCircle2, Moon, Send, Sparkles } from 'lucide-react-native';
 import { COLORS, FONTS, REALMS, type RealmId } from '../../src/theme/tokens';
 import { useAppStore } from '../../src/store/useAppStore';
 import { RealmBadge } from '../../src/components/RealmBadge';
 import { ScreenTransition, SpringPressable } from '../../src/components/AnimatedPrimitives';
+import { ApplePaySuccess } from '../../src/components/ApplePaySuccess';
 import {
   getWebNotificationStatus,
   requestAppNotificationPermission,
   showDirectNotification,
+  subscribeToBackgroundPush,
 } from '../../src/utils/notifications';
+import { runAIBriefing } from '../../src/utils/aiClient';
 
 export default function LogbookScreen() {
+  const tasks = useAppStore((s) => s.tasks);
   const shippedLogs = useAppStore((s) => s.shippedLogs);
   const addShippedLog = useAppStore((s) => s.addShippedLog);
   const rescheduleAllReminders = useAppStore((s) => s.rescheduleAllReminders);
+  const rollUnfinishedToTomorrow = useAppStore((s) => s.rollUnfinishedToTomorrow);
 
   const [quickWin, setQuickWin] = useState('');
   const [realm, setRealm] = useState<RealmId>('venture');
   const [notifStatus, setNotifStatus] = useState(() => getWebNotificationStatus());
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
+  const [reviewText, setReviewText] = useState<string | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [toast, setToast] = useState<{ label: string; xp?: number; accent?: string } | null>(null);
 
   const handleLogWin = () => {
     if (!quickWin.trim()) return;
@@ -39,6 +48,7 @@ export default function LogbookScreen() {
       xp: 35,
       source: 'manual',
     });
+    setToast({ label: quickWin.trim(), xp: 35, accent: REALMS[realm].accent });
     setQuickWin('');
   };
 
@@ -46,125 +56,212 @@ export default function LogbookScreen() {
     const perm = await requestAppNotificationPermission();
     setNotifStatus(perm === 'granted' ? 'granted' : perm === 'denied' ? 'denied' : 'unsupported');
     if (perm !== 'granted') {
-      setNotifFeedback('Permission blocked. Allow notifications in browser/OS settings.');
+      setNotifFeedback('Permission blocked. Allow notifications in browser or OS settings.');
       return;
     }
     await rescheduleAllReminders();
     const sent = await showDirectNotification(
-      'PulseOS Direct Reminder',
-      'Notifications are working! Deadline alerts will appear right here.',
+      'PulseOS Reminder',
+      'Direct notifications are active for your deadlines.',
       'test-ping'
     );
     setNotifFeedback(
       sent
-        ? 'Test notification fired! Check your OS notification tray.'
+        ? 'Test notification sent to your OS tray.'
         : 'Could not trigger browser notification in this context.'
     );
+  };
+
+  const handleArmBackgroundPush = async () => {
+    const res = await subscribeToBackgroundPush(tasks);
+    setNotifFeedback(res.message);
+    if (res.ok) {
+      setNotifStatus('granted');
+      setToast({ label: 'Background Push Armed', accent: REALMS.venture.accent });
+    }
+  };
+
+  const handleRunReview = async (mode: 'evening_winddown' | 'weekly_review') => {
+    setReviewLoading(true);
+    try {
+      const shippedSummary = shippedLogs
+        .slice(0, 12)
+        .map((l) => `- [${l.realm}] ${l.title}`)
+        .join('\n');
+      const activeSummary = tasks
+        .filter((t) => !t.completed)
+        .slice(0, 10)
+        .map((t) => `- [${t.realm}] ${t.title} (due: ${t.dueAt ?? 'none'})`)
+        .join('\n');
+      const reply = await runAIBriefing(
+        mode,
+        `Shipped:\n${shippedSummary || 'None yet'}\n\nActive Queue:\n${activeSummary || 'All clear'}`
+      );
+      setReviewText(reply);
+    } catch (err) {
+      setReviewText(err instanceof Error ? err.message : 'Failed to generate review.');
+    } finally {
+      setReviewLoading(false);
+    }
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenTransition>
-        <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.container}>
-          <Text style={styles.pageTitle}>Logbook</Text>
+        <ApplePaySuccess
+          visible={Boolean(toast)}
+          label={toast?.label ?? ''}
+          xp={toast?.xp}
+          accent={toast?.accent}
+          onDone={() => setToast(null)}
+        />
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.container}>
+            <Text style={styles.pageTitle}>Logbook</Text>
 
-          {/* Direct Notifications Control Panel */}
-          <View style={styles.notifCard}>
-            <View style={styles.notifTop}>
-              <View style={styles.notifTitleRow}>
-                <BellRing size={16} color={REALMS.venture.accent} />
-                <Text style={styles.notifTitle}>Direct App Notifications</Text>
+            {/* Direct & Background Web Push Panel */}
+            <View style={styles.notifCard}>
+              <View style={styles.notifTop}>
+                <View style={styles.notifTitleRow}>
+                  <BellRing size={16} color={REALMS.venture.accent} />
+                  <Text style={styles.notifTitle}>Notifications & Background Push</Text>
+                </View>
+                <Text style={styles.statusTag}>
+                  {notifStatus === 'granted' ? 'Active' : notifStatus}
+                </Text>
               </View>
-              <Text style={styles.statusTag}>
-                {notifStatus === 'granted' ? 'ACTIVE' : notifStatus.toUpperCase()}
+              <Text style={styles.notifDesc}>
+                Direct alerts fire 24h, 3h, and 30m before deadlines. Arm Background Push for
+                closed-tab PWA alerts.
               </Text>
-            </View>
-            <Text style={styles.notifDesc}>
-              PulseOS fires native OS alerts 24h, 3h, and 30m before deadlines with Mark Done &
-              Snooze buttons. Install as a PWA for mobile lock-screen alerts.
-            </Text>
 
-            <View style={styles.notifActions}>
-              <SpringPressable onPress={handleTestNotification} style={styles.testBtn}>
-                <Text style={styles.testBtnText}>Send Test Alert</Text>
-              </SpringPressable>
-              <View style={styles.pwaHint}>
-                <Smartphone size={13} color={COLORS.inkMuted} />
-                <Text style={styles.pwaHintText}>Add to Home Screen</Text>
+              <View style={styles.notifActions}>
+                <SpringPressable onPress={handleTestNotification} style={styles.testBtn}>
+                  <Text style={styles.testBtnText}>Test Alert</Text>
+                </SpringPressable>
+                <SpringPressable onPress={handleArmBackgroundPush} style={styles.pushBtn}>
+                  <Text style={styles.pushBtnText}>Arm Background Push</Text>
+                </SpringPressable>
               </View>
+
+              {notifFeedback && <Text style={styles.notifFeedback}>{notifFeedback}</Text>}
             </View>
 
-            {notifFeedback && <Text style={styles.notifFeedback}>{notifFeedback}</Text>}
-          </View>
-
-          {/* Quick Manual Shipped Logger */}
-          <View style={styles.shipBox}>
-            <Text style={styles.sectionKicker}>LOG A WIN RIGHT NOW (+35 XP)</Text>
-            <View style={styles.realmPills}>
-              {(['university', 'rotaract', 'venture', 'personal'] as RealmId[]).map((r) => (
-                <Pressable
-                  key={r}
-                  onPress={() => setRealm(r)}
-                  style={[
-                    styles.realmChip,
-                    realm === r && {
-                      backgroundColor: REALMS[r].softBg,
-                      borderColor: REALMS[r].border,
-                    },
-                  ]}
+            {/* Evening Wind-Down & Weekly Review */}
+            <View style={styles.reviewCard}>
+              <View style={styles.notifTop}>
+                <View style={styles.notifTitleRow}>
+                  <Moon size={15} color={REALMS.personal.accent} />
+                  <Text style={styles.notifTitle}>Wind-Down & Review</Text>
+                </View>
+                <SpringPressable
+                  onPress={() => {
+                    const count = rollUnfinishedToTomorrow();
+                    setToast({
+                      label:
+                        count > 0
+                          ? `Rolled ${count} tasks to tomorrow 9:00 AM`
+                          : 'No unfinished tasks for today',
+                      accent: REALMS.personal.accent,
+                    });
+                  }}
+                  style={styles.rollBtn}
                 >
-                  <Text
+                  <Text style={styles.rollText}>Roll Today to 9am</Text>
+                </SpringPressable>
+              </View>
+
+              <View style={styles.reviewBtns}>
+                <SpringPressable
+                  onPress={() => handleRunReview('evening_winddown')}
+                  style={styles.reviewChip}
+                >
+                  <Sparkles size={12} color={REALMS.personal.accent} />
+                  <Text style={styles.reviewChipText}>Evening Wind-Down</Text>
+                </SpringPressable>
+
+                <SpringPressable
+                  onPress={() => handleRunReview('weekly_review')}
+                  style={styles.reviewChip}
+                >
+                  <Sparkles size={12} color={REALMS.university.accent} />
+                  <Text style={styles.reviewChipText}>Weekly Review</Text>
+                </SpringPressable>
+              </View>
+
+              {reviewLoading ? (
+                <ActivityIndicator size="small" color={REALMS.personal.accent} />
+              ) : reviewText ? (
+                <View style={styles.reviewBodyBox}>
+                  <Text style={styles.reviewBody}>{reviewText}</Text>
+                </View>
+              ) : null}
+            </View>
+
+            {/* Quick Manual Shipped Logger */}
+            <View style={styles.shipBox}>
+              <Text style={styles.sectionKicker}>Log a Win</Text>
+              <View style={styles.realmPills}>
+                {(['university', 'rotaract', 'venture', 'personal'] as RealmId[]).map((r) => (
+                  <Pressable
+                    key={r}
+                    onPress={() => setRealm(r)}
                     style={[
-                      styles.realmChipText,
-                      realm === r && { color: REALMS[r].accent },
+                      styles.realmChip,
+                      realm === r && {
+                        backgroundColor: REALMS[r].softBg,
+                        borderColor: REALMS[r].border,
+                      },
                     ]}
                   >
-                    {REALMS[r].shortLabel}
-                  </Text>
-                </Pressable>
+                    <Text
+                      style={[
+                        styles.realmChipText,
+                        realm === r && { color: REALMS[r].accent },
+                      ]}
+                    >
+                      {REALMS[r].shortLabel}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <View style={styles.inputRow}>
+                <TextInput
+                  value={quickWin}
+                  onChangeText={setQuickWin}
+                  placeholder="What did you just finish?"
+                  placeholderTextColor={COLORS.inkSubtle}
+                  style={styles.input}
+                  onSubmitEditing={handleLogWin}
+                />
+                <SpringPressable onPress={handleLogWin} style={styles.sendBtn}>
+                  <Send size={15} color={COLORS.bg} />
+                </SpringPressable>
+              </View>
+            </View>
+
+            {/* Shipped Timeline */}
+            <Text style={styles.sectionKicker}>Shipped ({shippedLogs.length})</Text>
+            <View style={styles.timeline}>
+              {shippedLogs.map((log) => (
+                <View key={log.id} style={styles.logCard}>
+                  <View style={styles.logTop}>
+                    <RealmBadge realm={log.realm} compact />
+                    <Text style={styles.logTime}>
+                      {format(new Date(log.shippedAt), 'MMM d · h:mm a')}
+                    </Text>
+                  </View>
+                  <View style={styles.logMain}>
+                    <CheckCircle2 size={15} color={REALMS[log.realm].accent} />
+                    <Text style={styles.logTitle}>{log.title}</Text>
+                  </View>
+                  <Text style={styles.logXp}>+{log.xp} XP</Text>
+                </View>
               ))}
             </View>
-
-            <View style={styles.inputRow}>
-              <TextInput
-                value={quickWin}
-                onChangeText={setQuickWin}
-                placeholder="What did you just finish or ship?"
-                placeholderTextColor={COLORS.inkSubtle}
-                style={styles.input}
-                onSubmitEditing={handleLogWin}
-              />
-              <Pressable onPress={handleLogWin} style={styles.sendBtn}>
-                <Send size={15} color={COLORS.bg} />
-              </Pressable>
-            </View>
           </View>
-
-          {/* Shipped Timeline */}
-          <Text style={styles.sectionKicker}>RECENTLY SHIPPED ({shippedLogs.length})</Text>
-          <View style={styles.timeline}>
-            {shippedLogs.map((log) => (
-              <View key={log.id} style={styles.logCard}>
-                <View style={styles.logTop}>
-                  <RealmBadge realm={log.realm} compact />
-                  <Text style={styles.logTime}>
-                    {format(new Date(log.shippedAt), 'MMM d · h:mm a')}
-                  </Text>
-                </View>
-                <View style={styles.logMain}>
-                  <CheckCircle2 size={15} color={REALMS[log.realm].accent} />
-                  <Text style={styles.logTitle}>{log.title}</Text>
-                </View>
-                <Text style={styles.logXp}>+{log.xp} XP · {log.source.replace('_', ' ')}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      </ScrollView>
+        </ScrollView>
       </ScreenTransition>
     </SafeAreaView>
   );
@@ -183,17 +280,10 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     gap: 14,
   },
-  kicker: {
-    fontFamily: FONTS.monoBold,
-    fontSize: 10,
-    letterSpacing: 1.2,
-    color: COLORS.inkMuted,
-  },
   pageTitle: {
     fontFamily: FONTS.displayExtra,
     fontSize: 28,
     color: COLORS.ink,
-    marginTop: -8,
   },
   notifCard: {
     backgroundColor: COLORS.surface,
@@ -207,15 +297,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   notifTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
   },
   notifTitle: {
     fontFamily: FONTS.bodyBold,
-    fontSize: 15,
+    fontSize: 14.5,
     color: COLORS.ink,
   },
   statusTag: {
@@ -226,6 +318,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
+    textTransform: 'uppercase',
   },
   notifDesc: {
     fontFamily: FONTS.body,
@@ -236,12 +329,12 @@ const styles = StyleSheet.create({
   notifActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
+    flexWrap: 'wrap',
   },
   testBtn: {
     backgroundColor: REALMS.venture.accent,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     paddingVertical: 9,
     borderRadius: 10,
   },
@@ -250,20 +343,78 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.bg,
   },
-  pwaHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+  pushBtn: {
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.borderBright,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 10,
   },
-  pwaHintText: {
-    fontFamily: FONTS.mono,
+  pushBtnText: {
+    fontFamily: FONTS.monoBold,
     fontSize: 11,
-    color: COLORS.inkMuted,
+    color: COLORS.ink,
   },
   notifFeedback: {
     fontFamily: FONTS.mono,
     fontSize: 11,
     color: REALMS.venture.accent,
+  },
+  reviewCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    gap: 10,
+  },
+  rollBtn: {
+    backgroundColor: REALMS.personal.softBg,
+    borderWidth: 1,
+    borderColor: REALMS.personal.border,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  rollText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 10,
+    color: REALMS.personal.accent,
+  },
+  reviewBtns: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  reviewChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  reviewChipText: {
+    fontFamily: FONTS.monoBold,
+    fontSize: 11,
+    color: COLORS.ink,
+  },
+  reviewBodyBox: {
+    backgroundColor: COLORS.bg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 12,
+  },
+  reviewBody: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    color: COLORS.ink,
+    lineHeight: 20,
   },
   shipBox: {
     backgroundColor: COLORS.surface,
@@ -275,8 +426,8 @@ const styles = StyleSheet.create({
   },
   sectionKicker: {
     fontFamily: FONTS.monoBold,
-    fontSize: 10,
-    letterSpacing: 1,
+    fontSize: 11,
+    letterSpacing: 0.6,
     color: COLORS.inkMuted,
   },
   realmPills: {

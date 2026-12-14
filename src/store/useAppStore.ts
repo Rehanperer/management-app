@@ -223,6 +223,7 @@ interface AppState {
   applyBrainDump: (result: ParsedBrainDumpResult) => { tasksAdded: number; logsAdded: number };
   setNotificationPrefs: (patch: Partial<NotificationPrefs>) => void;
   rescheduleAllReminders: () => Promise<void>;
+  rollUnfinishedToTomorrow: () => number;
 }
 
 const STAGE_ORDER: VentureStage[] = ['lead', 'building', 'review', 'invoiced', 'paid'];
@@ -511,6 +512,32 @@ export const useAppStore = create<AppState>()(
             await scheduleTaskReminders(t);
           }
         }
+      },
+
+      rollUnfinishedToTomorrow: () => {
+        const now = new Date();
+        const tomorrowNine = addDays(now, 1);
+        tomorrowNine.setHours(9, 0, 0, 0);
+        const endOfToday = new Date(now);
+        endOfToday.setHours(23, 59, 59, 999);
+
+        let rolled = 0;
+        set((state) => ({
+          tasks: state.tasks.map((t) => {
+            if (t.completed || !t.dueAt) return t;
+            const dueMs = new Date(t.dueAt).getTime();
+            if (dueMs <= endOfToday.getTime()) {
+              rolled += 1;
+              const updated = { ...t, dueAt: tomorrowNine.toISOString() };
+              if (state.notificationPrefs.enabled) {
+                scheduleTaskReminders(updated);
+              }
+              return updated;
+            }
+            return t;
+          }),
+        }));
+        return rolled;
       },
     }),
     {

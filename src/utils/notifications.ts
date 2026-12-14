@@ -156,3 +156,71 @@ export async function scheduleTaskReminders(task: TaskItem) {
     }
   }
 }
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+export async function subscribeToBackgroundPush(tasks: TaskItem[]): Promise<{
+  ok: boolean;
+  message: string;
+}> {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return { ok: false, message: 'Background Web Push is supported in installed Web PWAs.' };
+  }
+  const vapidPublic = process.env.EXPO_PUBLIC_VAPID_PUBLIC_KEY;
+  if (!vapidPublic) {
+    return { ok: false, message: 'EXPO_PUBLIC_VAPID_PUBLIC_KEY not configured.' };
+  }
+
+  const perm = await requestAppNotificationPermission();
+  if (perm !== 'granted') {
+    return { ok: false, message: 'Notification permission denied.' };
+  }
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublic) as BufferSource,
+      });
+    }
+
+    const reminders = tasks
+      .filter((t) => !t.completed && t.dueAt)
+      .flatMap((t) =>
+        (t.reminderOffsetsMin.length ? t.reminderOffsetsMin : [180, 30]).map((offset) => ({
+          id: `${t.id}-${offset}`,
+          title: `[${REALMS[t.realm].shortLabel}] ${t.title}`,
+          body: `${offset >= 60 ? `${Math.round(offset / 60)}h` : `${offset}m`} until deadline`,
+          fireAt: new Date(new Date(t.dueAt!).getTime() - offset * 60000).toISOString(),
+          taskId: t.id,
+        }))
+      )
+      .filter((r) => new Date(r.fireAt).getTime() > Date.now());
+
+    const res = await fetch(`${window.location.origin}/api/push/subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON(), reminders }),
+    });
+    if (!res.ok) {
+      return { ok: false, message: `Server sync failed (${res.status}).` };
+    }
+    return { ok: true, message: `Background Push armed (${reminders.length} reminders synced).` };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Push subscription failed.',
+    };
+  }
+}
